@@ -2,9 +2,10 @@
 
 L'intégration Stripe existante reste celle du CRM. La clé secrète et le secret
 de signature webhook sont uniquement dans `/etc/konzocrm/server.env` sur le VPS.
-Ils ne sont jamais ajoutés à GitHub, au frontend ou aux tests. Le mode temporaire
-est `STRIPE_MODE=test` avec des clés `sk_test_` / `pk_test_`. Les produits et prix
-test reprennent les offres existantes : Pro 49 CAD/mois, Premium 99 CAD/mois.
+Ils ne sont jamais ajoutés à GitHub, au frontend ou aux tests. Le VPS utilise
+`STRIPE_MODE=live` depuis novembre 2026. Les prix mensuels Live reprennent les
+offres existantes : Pro 49 CAD/mois, Premium 99 CAD/mois. Le mode test reste
+utile dans un environnement isolé.
 
 Le webhook enregistré est `https://konzocrm.com/api/payments/webhook`. Les
 événements Checkout, les changements d'abonnement et les factures Stripe payées
@@ -43,13 +44,11 @@ abonnement. Les tests ne contactent pas Stripe et utilisent des clés fictives.
 La configuration réelle test est vérifiée séparément en créant puis expirant
 une session Checkout, sans effectuer de paiement.
 
-La page de facturation annonce explicitement le mode test. Aucune somme réelle
-n'est encaissée avec ces clés. En production, les nouvelles sessions Checkout
-sont bloquées et les événements test signés sont ignorés : un paiement fictif
-ne doit pas ouvrir un abonnement payant. Les essais gratuits restent disponibles.
-Pour tester un paiement, utiliser les données de carte proposées dans la
-documentation Stripe dans un environnement de développement isolé, jamais une
-carte réelle sur le mode test.
+La page de facturation indique le mode réellement configuré. En production,
+les événements test signés sont ignorés : un paiement fictif ne doit pas ouvrir
+un abonnement payant. Les essais gratuits restent disponibles. Pour tester sans
+encaissement, utiliser un environnement Stripe test isolé. Un contrôle Live de
+bout en bout reste nécessaire avec un paiement autorisé de faible montant.
 
 ## Annulation par le client
 
@@ -63,7 +62,7 @@ actualisent ensuite son statut. Les données CRM ne sont pas supprimées.
 Les essais gratuits sans abonnement Stripe se terminent automatiquement et
 ne nécessitent pas d’annulation de prélèvement.
 
-## Passage futur en mode réel
+## Configuration du mode réel
 
 Configurer explicitement les clés, produits/prix et webhook du mode réel.
 Réconcilier les abonnements accordés en test : un abonnement test n'est pas une

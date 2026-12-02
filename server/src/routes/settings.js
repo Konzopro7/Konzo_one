@@ -13,6 +13,7 @@ const settingsSchema = z.object({
   agencyName: z.string().min(2, "Agency name is required."),
   agencyEmail: z.string().email("Invalid email."),
   agencyPhone: z.string().optional().nullable(),
+  neq: z.union([z.literal(""), z.string().regex(/^[0-9]{10}$/, "Le NEQ doit contenir 10 chiffres.")]).optional().nullable(),
   paymentTerms: z.string().min(3, "Payment terms are required."),
   currency: z.string().min(3).max(3).optional().default("CAD"),
   reminderEnabled: z.boolean().default(true),
@@ -33,6 +34,7 @@ async function ensureSettings(agencyId) {
       agency_name,
       agency_email,
       agency_phone,
+      neq,
       payment_terms,
       currency,
       reminder_enabled,
@@ -71,6 +73,7 @@ async function ensureSettings(agencyId) {
       agency_name,
       agency_email,
       agency_phone,
+      neq,
       payment_terms,
       currency,
       reminder_enabled,
@@ -100,6 +103,7 @@ router.get("/", async (req, res, next) => {
       agencyName: settings.agency_name,
       agencyEmail: settings.agency_email,
       agencyPhone: settings.agency_phone,
+      neq: settings.neq || "",
       paymentTerms: settings.payment_terms,
       currency: "CAD",
       reminderEnabled: settings.reminder_enabled,
@@ -136,6 +140,7 @@ router.put("/", requireRole("admin"), async (req, res, next) => {
         agency_name,
         agency_email,
         agency_phone,
+        neq,
         payment_terms,
         currency,
         reminder_enabled,
@@ -148,13 +153,14 @@ router.put("/", requireRole("admin"), async (req, res, next) => {
         reminder_email_subject,
         reminder_email_body
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
       ON CONFLICT (agency_id)
       DO UPDATE SET
         logo_url = EXCLUDED.logo_url,
         agency_name = EXCLUDED.agency_name,
         agency_email = EXCLUDED.agency_email,
         agency_phone = EXCLUDED.agency_phone,
+        neq = CASE WHEN $18::boolean THEN EXCLUDED.neq ELSE agency_settings.neq END,
         payment_terms = EXCLUDED.payment_terms,
         currency = EXCLUDED.currency,
         reminder_enabled = EXCLUDED.reminder_enabled,
@@ -171,6 +177,7 @@ router.put("/", requireRole("admin"), async (req, res, next) => {
         agency_name,
         agency_email,
         agency_phone,
+        neq,
         payment_terms,
         currency,
         reminder_enabled,
@@ -188,6 +195,7 @@ router.put("/", requireRole("admin"), async (req, res, next) => {
         payload.agencyName.trim(),
         payload.agencyEmail.trim().toLowerCase(),
         payload.agencyPhone?.trim() || null,
+        payload.neq || null,
         payload.paymentTerms.trim(),
         "CAD",
         payload.reminderEnabled,
@@ -201,7 +209,8 @@ router.put("/", requireRole("admin"), async (req, res, next) => {
           "<p>Bonjour {{clientName}},</p><p>Votre facture {{documentNumber}} est disponible.</p><p>{{portalUrl}}</p>",
         payload.reminderEmailSubject || "Rappel {{documentNumber}} - {{agencyName}}",
         payload.reminderEmailBody ||
-          "<p>Bonjour {{clientName}},</p><p>Ceci est un rappel concernant {{documentNumber}}.</p>"
+          "<p>Bonjour {{clientName}},</p><p>Ceci est un rappel concernant {{documentNumber}}.</p>",
+        Object.hasOwn(req.body, "neq")
       ]
     );
 
@@ -216,6 +225,7 @@ router.put("/", requireRole("admin"), async (req, res, next) => {
       agencyName: saved.agency_name,
       agencyEmail: saved.agency_email,
       agencyPhone: saved.agency_phone,
+      neq: saved.neq || "",
       paymentTerms: saved.payment_terms,
       currency: "CAD",
       reminderEnabled: saved.reminder_enabled,

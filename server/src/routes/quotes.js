@@ -116,6 +116,7 @@ async function fetchSettings(agencyId) {
       agency_name,
       agency_email,
       agency_phone,
+      neq,
       payment_terms,
       currency,
       logo_url,

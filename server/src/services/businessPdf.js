@@ -100,7 +100,7 @@ export async function buildBusinessPdf({ documentType, data, items = [], client,
     });
     return next;
   }
-  const senderEnd = infoBlock("ÉMIS PAR", [company, settings?.agency_email, settings?.agency_phone], left, 161);
+  const senderEnd = infoBlock("ÉMIS PAR", [company, settings?.agency_email, settings?.agency_phone, settings?.neq ? `NEQ : ${settings.neq}` : null], left, 161);
   const clientEnd = infoBlock(documentType === "purchase" ? "FOURNISSEUR" : "DESTINATAIRE", [client?.company, client?.name, client?.email, client?.phone], 315, 161);
   y = Math.max(senderEnd, clientEnd) + 20;
   doc.roundedRect(left, y, width, 58, 7).fill(C.panel);

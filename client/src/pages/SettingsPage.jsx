@@ -24,6 +24,7 @@ const initialSettings = {
   agencyName: PRODUCT_NAME,
   agencyEmail: "",
   agencyPhone: "",
+  neq: "",
   paymentTerms: "Paiement sous 15 jours.",
   currency: "CAD",
   reminderEnabled: true,
@@ -403,6 +404,13 @@ export default function SettingsPage() {
                 {field("agencyPhone", "Téléphone", "tel", {
                   placeholder: "+1 (514) 000-0000",
                 })}
+                {field("neq", "NEQ (facultatif)", "text", {
+                  inputMode: "numeric",
+                  pattern: "[0-9]{10}",
+                  maxLength: 10,
+                  placeholder: "10 chiffres",
+                  title: "Le NEQ doit contenir 10 chiffres.",
+                })}
                 {field("logoUrl", "Lien du logo (facultatif)", "url", {
                   placeholder: "https://…",
                 })}
@@ -617,6 +625,7 @@ export default function SettingsPage() {
                 <p className="truncate text-[11px] text-slate-500">
                   {form.agencyEmail || "Votre email professionnel"}
                 </p>
+                {form.neq && <p className="text-[11px] text-slate-500">NEQ : {form.neq}</p>}
               </div>
             </div>
             <div className="document-rule" />

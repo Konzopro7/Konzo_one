@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS agency_settings (
   agency_name VARCHAR(150) NOT NULL,
   agency_email VARCHAR(180),
   agency_phone VARCHAR(50),
+  neq VARCHAR(10),
   payment_terms TEXT NOT NULL DEFAULT 'Paiement sous 15 jours.',
   currency VARCHAR(8) NOT NULL DEFAULT 'CAD',
   reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE,

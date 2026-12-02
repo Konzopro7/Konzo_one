@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { inflateSync } from "node:zlib";
 import { buildBusinessPdf } from "./pdf.js";
 
 const fixture = {
@@ -14,6 +15,22 @@ test("a standard invoice or quote fits one page including the footer", async () 
   for (const documentType of ["invoice", "quote", "purchase"]) {
     const buffer = await buildBusinessPdf({ ...fixture, documentType });
     assert.ok(buffer.subarray(0, 5).equals(Buffer.from("%PDF-")));
+    assert.equal(pages(buffer), 1);
+  }
+});
+
+test("the configured agency NEQ appears on invoices, quotes and purchase orders", async () => {
+  for (const documentType of ["invoice", "quote", "purchase"]) {
+    const buffer = await buildBusinessPdf({ ...fixture, documentType, settings: { ...fixture.settings, neq: "2282824012" } });
+    const encoded = buffer.toString("latin1");
+    const pageText = [...encoded.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
+      .map((match) => inflateSync(Buffer.from(match[1], "latin1")).toString("latin1"))
+      .map((stream) => [...stream.matchAll(/\[((?:<[^>]*>|[^\]])*)\] TJ/g)]
+        .map((match) => [...match[1].matchAll(/<([0-9a-f]+)>/gi)]
+          .map((part) => Buffer.from(part[1], "hex").toString("latin1")).join(""))
+        .join(" "))
+      .join(" ");
+    assert.match(pageText, /NEQ : 2282824012/);
     assert.equal(pages(buffer), 1);
   }
 });

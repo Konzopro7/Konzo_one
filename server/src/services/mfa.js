@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { query, withTransaction } from "../db.js";
 import { securityAudit } from "./securityAudit.js";
 import { PRODUCT_NAME } from "../../../shared/brand.mjs";
+import { checkMfaSms, sendMfaSms, smsMfaReady } from "./smsVerify.js";
 
 export function mfaKey() {
   const value = String(process.env.MFA_ENCRYPTION_KEY || "");
@@ -34,7 +35,8 @@ export async function startMfaChallenge(user) {
   const token = crypto.randomBytes(32).toString("hex");
   await query(`INSERT INTO auth_challenges (token_hash,user_id,agency_id,mfa_version,credential_hash) VALUES ($1,$2,$3,$4,$5)`,
     [hash(token),user.id,user.agency_id,user.mfa_version || 0,hash(user.password_hash)]);
-  return { mfaRequired: true, enrollmentRequired: !user.mfa_enabled, challengeToken: token };
+  return { mfaRequired: true, enrollmentRequired: !user.mfa_enabled, mfaMethod: user.mfa_method || "totp",
+    phoneHint: user.mfa_method === "sms" ? `••••${String(user.mfa_phone || "").slice(-4)}` : null, challengeToken: token };
 }
 
 async function lockedChallenge(db, token) {
@@ -53,6 +55,7 @@ export async function setupMfa(token) {
     const state = await lockedChallenge(db,token);
     if (!state) return { status: 401, message: "Connexion expirée. Recommencez avec votre mot de passe." };
     if (state.user.mfa_enabled) return { status: 409, message: "La double authentification est déjà configurée." };
+    if (state.user.mfa_method === "sms") return { status: 409, message: "Ce compte utilise la vérification par SMS." };
     let secret;
     if (state.challenge.pending_secret) secret = decryptMfaSecret(state.challenge.pending_secret,state.user.id);
     else {
@@ -62,6 +65,29 @@ export async function setupMfa(token) {
     const uri = generateURI({ issuer: PRODUCT_NAME, label: state.user.email, secret });
     return { secret, qrCode: await QRCode.toDataURL(uri, { width: 220, margin: 2 }) };
   });
+}
+
+export async function sendMfaChallenge(token) {
+  const phone = await withTransaction(async db => {
+    const state = await lockedChallenge(db, token);
+    if (!state) throw Object.assign(new Error("Connexion expirée. Recommencez avec votre mot de passe."), { status: 401 });
+    if (state.user.mfa_method !== "sms" || !state.user.mfa_phone || !smsMfaReady())
+      throw Object.assign(new Error("La vérification par SMS n'est pas disponible pour ce compte."), { status: 503 });
+    if (state.challenge.sms_sends >= 3 || state.challenge.sms_sent_at && Date.now() - new Date(state.challenge.sms_sent_at).getTime() < 60000)
+      throw Object.assign(new Error("Patientez avant de demander un nouveau code SMS."), { status: 429 });
+    if (state.user.mfa_sms_last_sent_at && Date.now() - new Date(state.user.mfa_sms_last_sent_at).getTime() < 60000 ||
+        state.user.mfa_sms_hour_started_at && Date.now() - new Date(state.user.mfa_sms_hour_started_at).getTime() < 3600000 && state.user.mfa_sms_hour_count >= 6)
+      throw Object.assign(new Error("Trop de codes SMS demandés. Patientez avant de réessayer."), { status: 429 });
+    await db.query("UPDATE auth_challenges SET sms_sent_at=NOW(), sms_sends=sms_sends+1 WHERE token_hash=$1", [hash(token)]);
+    await db.query(`UPDATE users SET mfa_sms_last_sent_at=NOW(),
+      mfa_sms_hour_count=CASE WHEN mfa_sms_hour_started_at > NOW()-INTERVAL '1 hour' THEN mfa_sms_hour_count+1 ELSE 1 END,
+      mfa_sms_hour_started_at=CASE WHEN mfa_sms_hour_started_at > NOW()-INTERVAL '1 hour' THEN mfa_sms_hour_started_at ELSE NOW() END
+      WHERE id=$1`, [state.user.id]);
+    return state.user.mfa_phone;
+  });
+  const sent = await sendMfaSms(phone);
+  if (!sent) throw Object.assign(new Error("Le code SMS n'a pas pu être envoyé. Réessayez plus tard."), { status: 503 });
+  return { sent: true, phoneHint: `••••${phone.slice(-4)}` };
 }
 
 export async function verifyFactor(user, code) {
@@ -92,20 +118,22 @@ export async function verifyMfa(token, code, req) {
     }
     const enrollment = !user.mfa_enabled;
     const checking = enrollment ? { ...user, mfa_secret: challenge.pending_secret, mfa_last_step: null, mfa_recovery_hashes: [] } : user;
-    const factor = await verifyFactor(checking,code);
+    const factor = user.mfa_method === "sms" && /^\d{6}$/.test(code) && challenge.sms_sent_at
+      ? await checkMfaSms(user.mfa_phone, code) ? { method: "sms" } : null
+      : await verifyFactor(checking,code);
     if (!factor) {
       await db.query("UPDATE auth_challenges SET attempts=attempts+1 WHERE token_hash=$1",[hash(token)]);
       await db.query(`UPDATE users SET mfa_failures=CASE WHEN mfa_blocked_until <= NOW() THEN 1 ELSE mfa_failures+1 END,
         mfa_blocked_until=CASE WHEN mfa_failures >= 4 AND (mfa_blocked_until IS NULL OR mfa_blocked_until > NOW()) THEN NOW()+INTERVAL '10 minutes' ELSE NULL END WHERE id=$1`,[user.id]);
       await securityAudit(req,"MFA_FAIL",user,401,null,db);
-      return { status: 401, message: "Code invalide ou déjà utilisé. Utilisez le nouveau code de votre application, ou un code de secours." };
+      return { status: 401, message: "Code invalide ou déjà utilisé. Vérifiez le code reçu ou utilisez un code de secours." };
     }
     const codes = enrollment ? recoveryCodes() : null;
     const updated = await db.query(`UPDATE users SET mfa_enabled=true,mfa_secret=$1,mfa_last_step=$2,mfa_recovery_hashes=$3,
       mfa_version=mfa_version+$4,mfa_failures=0,mfa_blocked_until=NULL WHERE id=$5 RETURNING *`,
       [checking.mfa_secret, factor.timeStep ?? user.mfa_last_step, codes ? codes.map(recoveryHash) : factor.hashes || user.mfa_recovery_hashes, enrollment ? 1 : 0, user.id]);
     await db.query("UPDATE auth_challenges SET consumed=true,pending_secret=NULL WHERE token_hash=$1",[hash(token)]);
-    if (enrollment) await securityAudit(req,"MFA_ENROLLED",user,200,"totp",db);
+    if (enrollment) await securityAudit(req,"MFA_ENROLLED",user,200,factor.method,db);
     if (factor.method === "recovery") await securityAudit(req,"RECOVERY_USED",user,200,"recovery",db);
     await securityAudit(req,"AUTH_OK",user,200,factor.method,db);
     return { user: updated.rows[0], recoveryCodes: codes };

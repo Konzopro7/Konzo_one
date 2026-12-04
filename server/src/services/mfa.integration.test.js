@@ -31,6 +31,7 @@ test("PostgreSQL/HTTP: mandatory MFA, enrollment, replay, recovery, lockout and 
     await db.query("INSERT INTO users(agency_id,full_name,email,password_hash,role) VALUES (1,'Owner','owner@example.test',$1,'admin'),(2,'Other','other@example.test',$1,'admin')", [passwordHash]);
     const migration = await readFile(new URL("../../sql/migrations/2026-09-27-mandatory-mfa.sql",import.meta.url),"utf8");
     await db.query(migration.replace("CREATE TABLE auth_challenges", "CREATE TEMP TABLE auth_challenges"));
+    await db.query(await readFile(new URL("../../sql/migrations/2026-12-04-sms-mfa.sql",import.meta.url),"utf8"));
     await db.query((await readFile(new URL("../../sql/migrations/2026-09-28-password-reset.sql",import.meta.url),"utf8")).replace("CREATE TABLE password_reset_tokens", "CREATE TEMP TABLE password_reset_tokens"));
     assert.equal((await db.query("SELECT COUNT(*)::INT AS n FROM users WHERE mfa_enabled=false")).rows[0].n,2);
     t.mock.method(pool,"query",(sql,params) => db.query(sql,params));
@@ -81,8 +82,46 @@ test("PostgreSQL/HTTP: mandatory MFA, enrollment, replay, recovery, lockout and 
     assert.ok(all.data.items.some(row => row.agencyName === "Agency B"));
     const failures = await get("/audit/security?result=failure&search=Owner",success.data.token);
     assert.ok(failures.data.items.length>0); assert.ok(failures.data.items.every(row => !row.success));
-    const registered = await post("/auth/register",{ agencyName:"New Agency",fullName:"New User",email:"new@example.test",password });
+    const registered = await post("/auth/register",{ agencyName:"New Agency",fullName:"New User",email:"new@example.test",password,confirmPassword:password });
     assert.equal(registered.status,201); assert.equal(registered.data.enrollmentRequired,true); assert.equal(registered.data.token,undefined);
+    assert.equal((await post("/auth/register",{ agencyName:"Rejected",fullName:"Mismatch",email:"mismatch@example.test",password,confirmPassword:"different" })).status,400);
+    const smsBefore = Object.fromEntries(["TWILIO_ACCOUNT_SID","TWILIO_AUTH_TOKEN","TWILIO_VERIFY_SERVICE_SID"].map(key => [key,process.env[key]]));
+    process.env.TWILIO_ACCOUNT_SID = `AC${"a".repeat(32)}`;
+    process.env.TWILIO_AUTH_TOKEN = "fixture-token";
+    process.env.TWILIO_VERIFY_SERVICE_SID = `VA${"b".repeat(32)}`;
+    const originalFetch = globalThis.fetch;
+    let smsSends = 0;
+    const fetchMock = t.mock.method(globalThis,"fetch",(target,options) => {
+      if (String(target).startsWith("https://verify.twilio.com/")) {
+        const send = String(target).endsWith("/Verifications");
+        if (send) smsSends++;
+        return Promise.resolve(new Response(JSON.stringify({ status: send ? "pending" : options.body.get("Code") === "123456" ? "approved" : "pending" }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      }
+      return originalFetch(target,options);
+    });
+    try {
+      const smsRegistration = await post("/auth/register",{ agencyName:"SMS Agency",fullName:"SMS User",email:"sms@example.test",password,confirmPassword:password,mfaMethod:"sms",mfaPhone:"+15145550123" });
+      assert.equal(smsRegistration.status,201);
+      assert.equal(smsRegistration.data.mfaMethod,"sms");
+      assert.equal((await post("/auth/mfa/verify",{...smsRegistration.data,code:"123456"})).status,401);
+      assert.equal((await post("/auth/mfa/send",smsRegistration.data)).status,200);
+      assert.equal((await post("/auth/mfa/send",smsRegistration.data)).status,429);
+      assert.equal(smsSends,1);
+      assert.equal((await post("/auth/mfa/verify",{...smsRegistration.data,code:"000000"})).status,401);
+      const smsSession = await post("/auth/mfa/verify",{...smsRegistration.data,code:"123456"});
+      assert.equal(smsSession.status,200);
+      assert.equal(smsSession.data.recoveryCodes.length,10);
+      assert.equal((await get("/auth/me",smsSession.data.token)).status,200);
+      assert.equal((await post("/auth/mfa/verify",{...smsRegistration.data,code:"123456"})).status,401);
+      const smsLogin = await post("/auth/login",{email:"sms@example.test",password});
+      assert.equal(smsLogin.data.mfaMethod,"sms");
+      await db.query("UPDATE users SET mfa_sms_last_sent_at=NOW()-INTERVAL '2 minutes' WHERE email='sms@example.test'");
+      assert.equal((await post("/auth/mfa/send",smsLogin.data)).status,200);
+      assert.equal((await post("/auth/mfa/verify",{...smsLogin.data,code:smsSession.data.recoveryCodes[0]})).status,200);
+    } finally {
+      fetchMock.mock.restore();
+      for (const [key,value] of Object.entries(smsBefore)) { if (value === undefined) delete process.env[key]; else process.env[key]=value; }
+    }
     // Password recovery never issues an access token or disables MFA.
     const req = { path:"/forgot-password",headers:{},ip:"127.0.0.1" };
     const reset = await issuePasswordReset("owner@example.test",req);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../lib/api.js";
 import { useAuth } from "../hooks/useAuth.jsx";
 
@@ -12,15 +12,35 @@ export default function MfaLogin({ challenge, onBack }) {
   const [session, setSession] = useState(null);
   const [saved, setSaved] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [smsSent, setSmsSent] = useState(false);
+  const sentForChallenge = useRef("");
+  const smsMode = challenge.mfaMethod === "sms";
   useEffect(() => {
-    if (!challenge.enrollmentRequired) return;
+    if (!challenge.enrollmentRequired || smsMode) return;
     let active = true;
     setError("");
     api.post("/auth/mfa/setup", { challengeToken: challenge.challengeToken }).then(({ data }) => {
       if (active) setSetup(data);
     }).catch(e => { if (active) setError(e.response?.data?.message || "Configuration inaccessible. Réessayez."); });
     return () => { active = false; };
-  }, [challenge.challengeToken, challenge.enrollmentRequired, retry]);
+  }, [challenge.challengeToken, challenge.enrollmentRequired, retry, smsMode]);
+
+  async function sendSms() {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      await api.post("/auth/mfa/send", { challengeToken: challenge.challengeToken });
+      setSmsSent(true);
+    } catch (e) { setError(e.response?.data?.message || "Envoi du code SMS impossible. Réessayez."); }
+    finally { setBusy(false); }
+  }
+  useEffect(() => {
+    if (!smsMode || sentForChallenge.current === challenge.challengeToken) return;
+    sentForChallenge.current = challenge.challengeToken;
+    api.post("/auth/mfa/send", { challengeToken: challenge.challengeToken })
+      .then(() => setSmsSent(true))
+      .catch((e) => setError(e.response?.data?.message || "Envoi du code SMS impossible. Réessayez."));
+  }, [smsMode, challenge.challengeToken]);
 
   async function submit(event) {
     event.preventDefault();
@@ -50,7 +70,11 @@ export default function MfaLogin({ challenge, onBack }) {
   </div>;
   return <div className="space-y-4">
     <h3 className="font-heading text-xl font-semibold text-slate-900">{challenge.enrollmentRequired ? "Protégez votre compte" : "Vérifiez votre connexion"}</h3>
-    {challenge.enrollmentRequired ? <>
+    {smsMode ? <>
+      <p className="text-sm leading-6 text-slate-500">Nous envoyons un code à six chiffres au numéro se terminant par {challenge.phoneHint || "votre téléphone"}. Saisissez-le ci-dessous pour protéger votre compte.</p>
+      {smsSent && <p role="status" className="text-xs text-emerald-700">Code SMS envoyé. Il expire après quelques minutes.</p>}
+      <button type="button" className="text-sm text-brand-600 hover:underline" disabled={busy} onClick={sendSms}>Renvoyer un code SMS</button>
+    </> : challenge.enrollmentRequired ? <>
       <p className="text-sm leading-6 text-slate-500">1. Ouvrez Google Authenticator, Microsoft Authenticator ou une application compatible sur votre téléphone.<br />2. Ajoutez un compte et scannez ce QR code.<br />3. Saisissez le code à six chiffres affiché dans l’application.</p>
       {setup ? <div className="rounded-xl border border-slate-200 p-3 text-center">
         <img src={setup.qrCode} alt="QR code pour configurer votre application d’authentification" className="mx-auto w-48 max-w-full" />
@@ -62,9 +86,9 @@ export default function MfaLogin({ challenge, onBack }) {
         <input id="mfa-code" className="field-input" value={code} onChange={e => setCode(e.target.value)} autoComplete="one-time-code" inputMode={recovery ? "text" : "numeric"} pattern={recovery ? undefined : "[0-9]{6}"} maxLength={recovery ? 48 : 6} required disabled={busy} />
       </div>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      <button className="btn-primary w-full" disabled={busy || (challenge.enrollmentRequired && !setup)}>{busy ? "Vérification…" : "Valider ma connexion"}</button>
+      <button className="btn-primary w-full" disabled={busy || (!smsMode && challenge.enrollmentRequired && !setup) || (smsMode && !smsSent && !recovery)}>{busy ? "Vérification…" : "Valider ma connexion"}</button>
     </form>
-    {!challenge.enrollmentRequired && <button type="button" className="text-sm text-brand-600 hover:underline" disabled={busy} onClick={() => { setRecovery(v => !v); setCode(""); setError(""); }}>{recovery ? "Utiliser mon application" : "Utiliser un code de secours"}</button>}
+    {!challenge.enrollmentRequired && <button type="button" className="text-sm text-brand-600 hover:underline" disabled={busy} onClick={() => { setRecovery(v => !v); setCode(""); setError(""); }}>{recovery ? (smsMode ? "Utiliser un code SMS" : "Utiliser mon application") : "Utiliser un code de secours"}</button>}
     <button type="button" className="btn-secondary w-full" disabled={busy} onClick={onBack}>Revenir à la connexion</button>
   </div>;
 }

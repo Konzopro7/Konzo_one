@@ -9,7 +9,8 @@ import { calcTrialDaysLeft } from "../utils/subscription.js";
 import { ownedImagePath } from "../utils/uploadPaths.js";
 import { access } from "node:fs/promises";
 import { rateLimit } from "express-rate-limit";
-import { startMfaChallenge, setupMfa, verifyMfa } from "../services/mfa.js";
+import { startMfaChallenge, setupMfa, verifyMfa, sendMfaChallenge } from "../services/mfa.js";
+import { smsMfaReady, validMfaPhone } from "../services/smsVerify.js";
 import { securityAudit } from "../services/securityAudit.js";
 import { requestPasswordReset, resetPassword } from "../services/passwordReset.js";
 import { sendEmail, isEmailConfigured } from "../services/mailer.js";
@@ -51,8 +52,12 @@ const registerSchema = z.object({
   fullName: z.string().min(2, "Full name is required."),
   email: emailSchema,
   password: newPasswordSchema,
+  confirmPassword: z.string(),
+  mfaMethod: z.enum(["totp", "sms"]).default("totp"),
+  mfaPhone: z.string().max(20).optional(),
   planTier: z.enum(["free", "pro", "premium"]).default("free")
-});
+}).refine(value => value.password === value.confirmPassword,
+  { message: "Les mots de passe ne correspondent pas.", path: ["confirmPassword"] });
 
 const loginSchema = z.object({
   email: emailSchema,
@@ -120,6 +125,9 @@ router.post("/register", async (req, res, next) => {
     }
 
     const payload = parsed.data;
+    if (payload.mfaMethod === "sms" && (!smsMfaReady() || !validMfaPhone(payload.mfaPhone))) {
+      return res.status(400).json({ message: "La vérification par SMS exige un numéro international valide et un service SMS disponible." });
+    }
     if (payload.planTier !== "free" && process.env.NODE_ENV === "production" && !realPaymentsReady({ subscription: true })) {
       return res.status(503).json({ message: "L'essai Pro/Premium est temporairement indisponible. Le plan Gratuit reste accessible sans carte." });
     }
@@ -147,10 +155,10 @@ router.post("/register", async (req, res, next) => {
 
       const passwordHash = await bcrypt.hash(payload.password, 10);
       const userInsert = await client.query(
-        `INSERT INTO users (agency_id, full_name, email, password_hash, role)
-         VALUES ($1, $2, $3, $4, 'admin')
-         RETURNING id, agency_id, full_name, email, role, is_active, onboarding_status, avatar_url, password_hash, mfa_enabled, mfa_version`,
-        [agency.id, payload.fullName.trim(), email, passwordHash]
+        `INSERT INTO users (agency_id, full_name, email, password_hash, role, mfa_method, mfa_phone)
+         VALUES ($1, $2, $3, $4, 'admin', $5, $6)
+         RETURNING id, agency_id, full_name, email, role, is_active, onboarding_status, avatar_url, password_hash, mfa_enabled, mfa_version, mfa_method, mfa_phone`,
+        [agency.id, payload.fullName.trim(), email, passwordHash, payload.mfaMethod, payload.mfaMethod === "sms" ? payload.mfaPhone : null]
       );
       const createdUser = userInsert.rows[0];
 
@@ -200,6 +208,8 @@ router.post("/login", async (req, res, next) => {
         u.password_hash,
         u.mfa_enabled,
         u.mfa_version,
+        u.mfa_method,
+        u.mfa_phone,
         u.onboarding_status,
         u.avatar_url,
         a.name AS agency_name,
@@ -238,6 +248,18 @@ router.post("/login", async (req, res, next) => {
 });
 
 const challengeSchema = z.object({ challengeToken: z.string().regex(/^[a-f0-9]{64}$/) });
+router.get("/mfa/methods", (_req, res) => res.json({ smsAvailable: smsMfaReady() }));
+router.post("/mfa/send", async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const parsed = challengeSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: "Connexion invalide. Reconnectez-vous." });
+    return res.json(await sendMfaChallenge(parsed.data.challengeToken));
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    return next(error);
+  }
+});
 router.post("/mfa/setup", async (req, res, next) => {
   res.set("Cache-Control", "no-store");
   try {
@@ -256,7 +278,10 @@ router.post("/mfa/verify", async (req, res, next) => {
     if (result.status) return res.status(result.status).json({ message: result.message });
     const { rows } = await query("SELECT name AS agency_name, plan_tier, subscription_status, trial_ends_at, is_suspended FROM agencies WHERE id=$1", [result.user.agency_id]);
     return res.json({ token: createAuthToken(result.user, { mfaVerified: true }), user: sanitizeUser({ ...result.user, ...rows[0] }), ...(result.recoveryCodes ? { recoveryCodes: result.recoveryCodes } : {}) });
-  } catch (error) { next(error); }
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    next(error);
+  }
 });
 
 router.get("/me", requireAuth, async (req, res, next) => {

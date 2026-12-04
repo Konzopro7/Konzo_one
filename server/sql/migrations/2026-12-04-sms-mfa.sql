@@ -1,0 +1,12 @@
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS mfa_method VARCHAR(8) NOT NULL DEFAULT 'totp',
+  ADD COLUMN IF NOT EXISTS mfa_phone VARCHAR(20);
+ALTER TABLE users ADD CONSTRAINT users_mfa_method_check CHECK (mfa_method IN ('totp', 'sms'));
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS mfa_sms_last_sent_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS mfa_sms_hour_started_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS mfa_sms_hour_count INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE auth_challenges
+  ADD COLUMN IF NOT EXISTS sms_sent_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS sms_sends INTEGER NOT NULL DEFAULT 0;

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { formatCurrency } from "../lib/format.js";
 import { useAuth } from "../hooks/useAuth.jsx";
+import api from "../lib/api.js";
 import MfaLogin from "../components/MfaLogin.jsx";
 import PasswordRecovery from "../components/PasswordRecovery.jsx";
 
@@ -25,6 +26,9 @@ const initialRegister = {
   fullName: "",
   email: "",
   password: "",
+  confirmPassword: "",
+  mfaMethod: "totp",
+  mfaPhone: "",
   planTier: "free",
 };
 
@@ -72,6 +76,7 @@ export default function LoginPage({ recoveryMode = null }) {
   const [loading, setLoading] = useState(false);
   const [challenge, setChallenge] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [smsAvailable, setSmsAvailable] = useState(false);
   const [loginForm, setLoginForm] = useState(initialLogin);
   const [registerForm, setRegisterForm] = useState(() => ({
     ...initialRegister,
@@ -90,19 +95,27 @@ export default function LoginPage({ recoveryMode = null }) {
     }));
   }, [searchParams]);
 
+  useEffect(() => {
+    api.get("/auth/mfa/methods").then(({ data }) => setSmsAvailable(data.smsAvailable === true)).catch(() => setSmsAvailable(false));
+  }, []);
+
   if (isAuthenticated && !recoveryMode) {
     return <Navigate to={redirectAfterAuth} replace />;
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (mode === "register" && registerForm.password !== registerForm.confirmPassword) {
+      toast.error("Les mots de passe ne correspondent pas.");
+      return;
+    }
     setLoading(true);
     try {
       const data = mode === "login" ? await login(loginForm) : await register(registerForm);
       if (data.mfaRequired) {
         setChallenge(data);
         setLoginForm(prev => ({ ...prev, password: "" }));
-        setRegisterForm(prev => ({ ...prev, password: "" }));
+        setRegisterForm(prev => ({ ...prev, password: "", confirmPassword: "" }));
       }
     } catch (error) {
       toast.error(
@@ -354,6 +367,33 @@ export default function LoginPage({ recoveryMode = null }) {
                 </button>
               </div>
             </div>
+
+            {mode === "register" && <>
+              <div>
+                <label className="field-label" htmlFor="confirm-password">Confirmer le mot de passe</label>
+                <input id="confirm-password" type={showPassword ? "text" : "password"} autoComplete="new-password"
+                  className="field-input" value={registerForm.confirmPassword}
+                  onChange={(event) => setRegisterForm((prev) => ({ ...prev, confirmPassword: event.target.value }))} required />
+                {registerForm.confirmPassword && registerForm.password !== registerForm.confirmPassword &&
+                  <p role="alert" className="mt-1 text-xs text-red-600">Les mots de passe ne correspondent pas.</p>}
+              </div>
+              <div>
+                <label className="field-label" htmlFor="mfa-method">Vérification en deux étapes</label>
+                <select id="mfa-method" className="field-input" value={registerForm.mfaMethod}
+                  onChange={(event) => setRegisterForm((prev) => ({ ...prev, mfaMethod: event.target.value }))}>
+                  <option value="totp">Application d’authentification</option>
+                  {smsAvailable && <option value="sms">Code par SMS</option>}
+                </select>
+                {!smsAvailable && <p className="mt-1 text-xs text-slate-500">L’option SMS sera disponible quand le service d’envoi sera configuré.</p>}
+              </div>
+              {registerForm.mfaMethod === "sms" && <div>
+                <label className="field-label" htmlFor="mfa-phone">Numéro de téléphone pour les codes SMS</label>
+                <input id="mfa-phone" type="tel" autoComplete="tel" className="field-input"
+                  placeholder="+15145550123" pattern="\+[1-9][0-9]{7,14}" value={registerForm.mfaPhone}
+                  onChange={(event) => setRegisterForm((prev) => ({ ...prev, mfaPhone: event.target.value.trim() }))} required />
+                <p className="mt-1 text-xs text-slate-500">Saisissez le numéro au format international. Un code y sera envoyé pour vérifier votre compte.</p>
+              </div>}
+            </>}
 
             <button
               type="submit"

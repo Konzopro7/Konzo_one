@@ -850,6 +850,26 @@ test("login submits entered credentials and password visibility toggles", async 
     password: "test-only-password",
   });
 });
+
+test("registration confirms the password and offers SMS only when configured", async () => {
+  let submitted;
+  globalThis.__workspaceTest.responses = { "/auth/mfa/methods": { smsAvailable: true } };
+  globalThis.__workspaceTest.auth.register = async (payload) => { submitted = payload; return { mfaRequired: true, challengeToken: "fixture" }; };
+  const ui = await render(Login);
+  act(() => ui.findAllByType("button").find((button) => button.children.includes("Créer un compte")).props.onClick());
+  assert.ok(ui.findByProps({ id: "mfa-method" }).findAllByType("option").some((option) => option.props.value === "sms"));
+  act(() => ui.findByProps({ id: "mfa-method" }).props.onChange({ target: { value: "sms" } }));
+  act(() => ui.findByProps({ id: "mfa-phone" }).props.onChange({ target: { value: "+15145550123" } }));
+  act(() => ui.findByProps({ "aria-label": "Mot de passe" }).props.onChange({ target: { value: "Password123!" } }));
+  act(() => ui.findByProps({ id: "confirm-password" }).props.onChange({ target: { value: "different" } }));
+  await act(async () => ui.findByType("form").props.onSubmit({ preventDefault() {} }));
+  assert.equal(submitted, undefined);
+  act(() => ui.findByProps({ id: "confirm-password" }).props.onChange({ target: { value: "Password123!" } }));
+  await act(async () => ui.findByType("form").props.onSubmit({ preventDefault() {} }));
+  assert.equal(submitted.mfaMethod, "sms");
+  assert.equal(submitted.mfaPhone, "+15145550123");
+  assert.equal(submitted.confirmPassword, submitted.password);
+});
 test("page search presents a real destination and clears after selection", async () => {
   const ui = await render(Topbar, { onOpenSidebar() {} });
   act(() =>

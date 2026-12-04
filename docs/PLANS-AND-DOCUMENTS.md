@@ -21,3 +21,9 @@ Dans Paramètres, l'administrateur choisit le logo, la couleur principale, la co
 ## Référencement et sécurité
 
 Le site public possède un titre, une description, une URL canonique, des métadonnées sociales, un sitemap et un fichier robots. Les pages privées reçoivent une directive `noindex` côté client et sont exclues par `robots.txt`. Le rendu reste une SPA React : l'indexation et l'apparence dans les moteurs de recherche dépendent de leur prise en charge de JavaScript. Toutes les réponses API portent `Cache-Control: no-store`.
+
+## Vérification en deux étapes
+
+L'inscription demande une confirmation du mot de passe. L'application d'authentification reste le choix par défaut. Le SMS est proposé uniquement quand Twilio Verify est configuré avec `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` et `TWILIO_VERIFY_SERVICE_SID` sur le serveur. Créez un service Verify dans Twilio, puis renseignez ces trois valeurs dans l'environnement de production et redémarrez l'API. Ne placez jamais ces secrets dans le frontend ou le dépôt.
+
+Le numéro doit être au format international E.164. Les codes sont envoyés et vérifiés par Twilio Verify ; le CRM ne stocke ni le code ni les identifiants Twilio en base. L'envoi est limité à trois fois par tentative de connexion, avec 60 secondes entre deux envois. Les cinq essais de code et les codes de secours existants restent en place. Les comptes déjà configurés avec une application conservent cette méthode.

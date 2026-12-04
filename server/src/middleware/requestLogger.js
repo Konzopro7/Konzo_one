@@ -28,7 +28,7 @@ export function requestLogger(req, res, next) {
       return;
     }
 
-    if (req.originalUrl.startsWith("/api/health")) {
+    if (req.originalUrl.startsWith("/api/health") || req.originalUrl.startsWith("/api/auth/activity")) {
       return;
     }
 

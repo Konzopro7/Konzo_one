@@ -17,6 +17,10 @@ Il n’existe aucun bouton administrateur pour contourner la double authentifica
 
 ## Exploitation
 
+Les sessions du CRM expirent après **10 minutes sans interaction**. Les clics, touches, gestes et mouvements de souris mettent à jour l'activité ; un chargement automatique de données ne la prolonge pas. Le navigateur déconnecte l'utilisateur et la page de connexion explique l'expiration. Le serveur vérifie aussi chaque requête avec `auth_sessions` et refuse un jeton inactif, même depuis un ancien onglet. La déconnexion manuelle révoque la session côté serveur. Les anciens jetons sans session enregistrée demandent une nouvelle connexion après déploiement. Les portails publics de documents conservent leur fonctionnement par lien privé.
+
+La migration additive `2026-12-04-idle-sessions.sql` crée la table de suivi des sessions. Les sessions expirées sont nettoyées lors d'une nouvelle connexion ; les JWT gardent aussi leur expiration absolue de 12 heures.
+
 1. Sauvegarder la base existante avant de lancer `npm run migrate --prefix server` (migration additive `2026-09-27-mandatory-mfa.sql`). Aucun compte ni document n’est supprimé.
 2. Définir `MFA_ENCRYPTION_KEY` dans `server/.env` : clé aléatoire de 32 octets encodée en base64. Exemple de génération dans `.env.example`. Le serveur refuse de démarrer sans une clé valide.
 3. Sauvegarder cette clé séparément et de manière protégée avec la base. Ne jamais la publier, la remplacer sans migration de chiffrement, ni la perdre : les facteurs déjà inscrits deviendraient illisibles.

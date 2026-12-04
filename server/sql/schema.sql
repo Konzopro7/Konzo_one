@@ -289,6 +289,13 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  id UUID PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  last_activity_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS chatbot_channels (
   id SERIAL PRIMARY KEY,
   agency_id INTEGER NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
@@ -333,6 +340,8 @@ CREATE TABLE IF NOT EXISTS chatbot_messages (
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_agency_id ON users(agency_id);
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_id ON auth_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_last_activity ON auth_sessions(last_activity_at);
 CREATE INDEX IF NOT EXISTS idx_agencies_subscription_status ON agencies(subscription_status);
 CREATE INDEX IF NOT EXISTS idx_clients_agency_id ON clients(agency_id);
 CREATE INDEX IF NOT EXISTS idx_quotes_agency_id ON quotes(agency_id);

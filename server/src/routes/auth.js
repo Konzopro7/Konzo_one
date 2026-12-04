@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { query, withTransaction } from "../db.js";
@@ -295,11 +296,23 @@ router.post("/mfa/verify", async (req, res, next) => {
     const result = await verifyMfa(parsed.data.challengeToken, parsed.data.code, req);
     if (result.status) return res.status(result.status).json({ message: result.message });
     const { rows } = await query("SELECT name AS agency_name, plan_tier, subscription_status, trial_ends_at, is_suspended FROM agencies WHERE id=$1", [result.user.agency_id]);
-    return res.json({ token: createAuthToken(result.user, { mfaVerified: true }), user: sanitizeUser({ ...result.user, ...rows[0] }), ...(result.recoveryCodes ? { recoveryCodes: result.recoveryCodes } : {}) });
+    const sessionId = randomUUID();
+    await query("DELETE FROM auth_sessions WHERE last_activity_at <= NOW() - INTERVAL '10 minutes' OR created_at <= NOW() - INTERVAL '12 hours'");
+    await query("INSERT INTO auth_sessions (id, user_id) VALUES ($1, $2)", [sessionId, result.user.id]);
+    return res.json({ token: createAuthToken(result.user, { mfaVerified: true, sessionId }), user: sanitizeUser({ ...result.user, ...rows[0] }), ...(result.recoveryCodes ? { recoveryCodes: result.recoveryCodes } : {}) });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ message: error.message });
     next(error);
   }
+});
+
+router.post("/activity", requireAuth, (req, res) => res.status(204).end());
+
+router.post("/logout", requireAuth, async (req, res, next) => {
+  try {
+    await query("DELETE FROM auth_sessions WHERE id = $1 AND user_id = $2", [req.sessionId, req.user.id]);
+    return res.status(204).end();
+  } catch (error) { return next(error); }
 });
 
 router.get("/me", requireAuth, async (req, res, next) => {

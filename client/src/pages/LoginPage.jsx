@@ -72,6 +72,12 @@ export default function LoginPage({ recoveryMode = null }) {
   const routeLocation=useLocation();
   const [searchParams] = useSearchParams();
   const [mode, setMode] = useState(() => parseMode(searchParams));
+  const [sessionExpired] = useState(() => {
+    if (typeof sessionStorage === "undefined") return false;
+    const expired = sessionStorage.getItem("kz_session_expired") === "1";
+    sessionStorage.removeItem("kz_session_expired");
+    return expired;
+  });
   const [loading, setLoading] = useState(false);
   const [challenge, setChallenge] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -231,6 +237,12 @@ export default function LoginPage({ recoveryMode = null }) {
                 : "Créez votre espace et découvrez une nouvelle façon de travailler."}
             </p>
           </div>
+
+          {sessionExpired && mode === "login" && !recoveryMode && (
+            <p role="alert" className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              Votre session a expiré après 10 minutes d’inactivité. Reconnectez-vous pour continuer.
+            </p>
+          )}
 
           {recoveryMode ? <PasswordRecovery key={recoveryMode} mode={recoveryMode} /> : challenge ? <MfaLogin challenge={challenge} onBack={() => { setChallenge(null); setMode("login"); }} /> : <>
           <div className="mb-6 flex rounded-xl border border-slate-200 bg-slate-50 p-1">

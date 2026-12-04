@@ -7,7 +7,7 @@ import { expireTrials } from "../services/subscriptionExpiry.js";
 const EXEMPT_PATH_PREFIXES = ["/api/auth/me", "/api/billing", "/api/platform", "/api/newsletter"];
 
 function isExemptPath(fullPath) {
-  return ["/api/auth/onboarding", "/api/auth/profile"].includes(fullPath) ||
+  return ["/api/auth/onboarding", "/api/auth/profile", "/api/auth/activity", "/api/auth/logout"].includes(fullPath) ||
     EXEMPT_PATH_PREFIXES.some((prefix) => fullPath.startsWith(prefix));
 }
 
@@ -48,6 +48,23 @@ export async function requireAuth(req, res, next) {
     if (!account.mfa_enabled || payload.purpose !== "access" || payload.mfaVerified !== true || payload.mfaVersion !== account.mfa_version) {
       return res.status(401).json({ code: "MFA_REQUIRED", message: "Reconnectez-vous pour effectuer la double authentification." });
     }
+
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.jti || "")) {
+      return res.status(401).json({ code: "SESSION_EXPIRED", message: "Session expirée. Reconnectez-vous." });
+    }
+    const activityRequest = buildFullPath(req) === "/api/auth/activity" && req.method === "POST";
+    const session = await query(activityRequest
+      ? `UPDATE auth_sessions SET last_activity_at = NOW()
+         WHERE id = $1 AND user_id = $2 AND last_activity_at > NOW() - INTERVAL '10 minutes'
+         RETURNING id`
+      : `SELECT id FROM auth_sessions
+         WHERE id = $1 AND user_id = $2 AND last_activity_at > NOW() - INTERVAL '10 minutes'`,
+      [payload.jti, account.id]
+    );
+    if (!session.rows[0]) {
+      return res.status(401).json({ code: "SESSION_EXPIRED", message: "Session expirée après 10 minutes d’inactivité. Reconnectez-vous." });
+    }
+    req.sessionId = payload.jti;
 
     const user = {
       id: account.id,
@@ -114,6 +131,9 @@ export async function requireAuth(req, res, next) {
 
     return next();
   } catch (error) {
+    if (error.name === "TokenExpiredError") {
+      return res.status(401).json({ code: "SESSION_EXPIRED", message: "Session expirée. Reconnectez-vous." });
+    }
     if (["JsonWebTokenError", "TokenExpiredError", "NotBeforeError"].includes(error.name)) {
       return res.status(401).json({ message: "Invalid or expired authentication token." });
     }

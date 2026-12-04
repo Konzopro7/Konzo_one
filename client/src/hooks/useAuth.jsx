@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import api from "../lib/api.js";
+import { clearStoredSession, LAST_ACTIVITY_KEY, lastActivity, recordActivity, sessionIsIdle, SESSION_IDLE_MS } from "../lib/sessionActivity.js";
 
 const AuthContext = createContext(null);
 
@@ -20,18 +21,29 @@ function readStoredUser() {
 }
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
-  const [user, setUser] = useState(() => readStoredUser());
+  const [token, setToken] = useState(() => {
+    if (localStorage.getItem(TOKEN_KEY) && sessionIsIdle()) {
+      clearStoredSession();
+      sessionStorage.setItem("kz_session_expired", "1");
+    }
+    return localStorage.getItem(TOKEN_KEY);
+  });
+  const [user, setUser] = useState(() => localStorage.getItem(TOKEN_KEY) ? readStoredUser() : null);
   const [isBooting, setIsBooting] = useState(true);
 
   function clearSession() {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+    clearStoredSession();
     setToken(null);
     setUser(null);
   }
 
+  function expireSession() {
+    sessionStorage.setItem("kz_session_expired", "1");
+    clearSession();
+  }
+
   function storeSession(nextToken, nextUser) {
+    recordActivity();
     localStorage.setItem(TOKEN_KEY, nextToken);
     localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
     setToken(nextToken);
@@ -51,6 +63,7 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
+    if (token) api.post("/auth/logout", {}, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
     clearSession();
   }
 
@@ -90,6 +103,12 @@ export function AuthProvider({ children }) {
       return;
     }
 
+    if (sessionIsIdle()) {
+      expireSession();
+      setIsBooting(false);
+      return;
+    }
+
     let active = true;
     api
       .get("/auth/me")
@@ -113,6 +132,68 @@ export function AuthProvider({ children }) {
 
     return () => {
       active = false;
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    let timer;
+    let lastPing = Date.now();
+    let lastPointerMove = 0;
+    const expire = () => { expireSession(); };
+    const schedule = () => {
+      clearTimeout(timer);
+      const remaining = lastActivity() + SESSION_IDLE_MS - Date.now();
+      if (remaining <= 0) { expire(); return; }
+      timer = setTimeout(() => {
+        if (sessionIsIdle()) expire(); else schedule();
+      }, remaining);
+    };
+    const onInteraction = event => {
+      const now = Date.now();
+      if (event.type === "pointermove") {
+        if (now - lastPointerMove < 5000) return;
+        lastPointerMove = now;
+      }
+      if (sessionIsIdle()) { expire(); return; }
+      recordActivity(now);
+      schedule();
+      if (now - lastPing >= 30_000) {
+        lastPing = now;
+        api.post("/auth/activity").catch(error => {
+          if (error.response?.status === 401) expire();
+        });
+      }
+    };
+    const onVisibility = () => { if (document.visibilityState === "visible") schedule(); };
+    const onStorage = event => {
+      if (event.key === TOKEN_KEY && !event.newValue) clearSession();
+      else if (event.key === TOKEN_KEY && event.newValue !== token) {
+        setToken(event.newValue);
+        setUser(readStoredUser());
+        setIsBooting(true);
+      }
+      else if (event.key === LAST_ACTIVITY_KEY && localStorage.getItem(TOKEN_KEY)) schedule();
+    };
+    window.addEventListener("pointerdown", onInteraction);
+    window.addEventListener("pointermove", onInteraction);
+    window.addEventListener("keydown", onInteraction);
+    window.addEventListener("touchstart", onInteraction);
+    window.addEventListener("wheel", onInteraction);
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("kz-session-expired", expire);
+    document.addEventListener("visibilitychange", onVisibility);
+    schedule();
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointerdown", onInteraction);
+      window.removeEventListener("pointermove", onInteraction);
+      window.removeEventListener("keydown", onInteraction);
+      window.removeEventListener("touchstart", onInteraction);
+      window.removeEventListener("wheel", onInteraction);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("kz-session-expired", expire);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [token]);
 

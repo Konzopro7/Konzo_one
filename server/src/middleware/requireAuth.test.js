@@ -9,13 +9,14 @@ import { requireRole } from "./requireRole.js";
 const account = { id: 1, agency_id: 10, role: "readonly", email: "current@example.test", is_active: true, mfa_enabled: true, mfa_version: 1 };
 const agency = { plan_tier: "pro", subscription_status: "active" };
 
-async function authenticate(t, { claims = { userId: 1, agencyId: 10, role: "admin", email: "old@example.test", purpose: "access", mfaVerified: true, mfaVersion: 1 }, user = account, failure, token, subscription = agency, baseUrl = "/api/clients", path = "/" } = {}) {
+async function authenticate(t, { claims = { userId: 1, agencyId: 10, role: "admin", email: "old@example.test", purpose: "access", mfaVerified: true, mfaVersion: 1 }, user = account, failure, token, sessionActive = true, subscription = agency, baseUrl = "/api/clients", path = "/", method = "GET" } = {}) {
   const queries = [];
   let currentSubscription = { ...subscription };
   t.mock.method(pool, "query", async (sql, params) => {
     queries.push({ sql, params });
     if (failure) throw failure;
     if (sql.includes("FROM users")) return { rows: user ? [user] : [] };
+    if (sql.includes("auth_sessions")) return { rows: sessionActive ? [{ id: params[0] }] : [] };
     if (sql.includes("FROM agencies")) return { rows: [currentSubscription] };
     if (sql.includes("WITH expired")) {
       currentSubscription.subscription_status = "past_due";
@@ -24,8 +25,8 @@ async function authenticate(t, { claims = { userId: 1, agencyId: 10, role: "admi
     throw new Error("Unexpected query in authentication test");
   });
   const req = {
-    headers: { authorization: `Bearer ${token ?? jwt.sign(claims, getJwtSecret(), { expiresIn: "1h" })}` },
-    baseUrl, path
+    headers: { authorization: `Bearer ${token ?? jwt.sign({ jti: "11111111-1111-4111-8111-111111111111", ...claims }, getJwtSecret(), { expiresIn: "1h" })}` },
+    baseUrl, path, method
   };
   const res = { statusCode: 200, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
   let nextCalled = false;
@@ -44,6 +45,32 @@ test("a downgraded user immediately loses admin permissions despite an old token
   requireRole("admin")(result.req, result.res, () => { permitted = true; });
   assert.equal(permitted, false);
   assert.equal(result.res.statusCode, 403);
+});
+
+test("inactive session is rejected before any workspace access", async t => {
+  const result = await authenticate(t, { sessionActive: false });
+  assert.equal(result.res.statusCode, 401);
+  assert.equal(result.res.body.code, "SESSION_EXPIRED");
+  assert.equal(result.queries.some(item => item.sql.includes("FROM agencies")), false);
+});
+
+test("previous tokens without a session identifier require a new sign-in", async t => {
+  const result = await authenticate(t, { claims: { userId: 1, agencyId: 10, purpose: "access", mfaVerified: true, mfaVersion: 1, jti: null } });
+  assert.equal(result.res.statusCode, 401);
+  assert.equal(result.res.body.code, "SESSION_EXPIRED");
+});
+
+test("only explicit user activity extends the session", async t => {
+  const result = await authenticate(t, { baseUrl: "/api/auth", path: "/activity", method: "POST" });
+  assert.equal(result.nextCalled, true);
+  assert.ok(result.queries.some(item => item.sql.includes("UPDATE auth_sessions SET last_activity_at")));
+});
+
+test("background data reads check expiry without extending it", async t => {
+  const result = await authenticate(t);
+  assert.equal(result.nextCalled, true);
+  assert.ok(result.queries.some(item => item.sql.includes("SELECT id FROM auth_sessions")));
+  assert.equal(result.queries.some(item => item.sql.includes("UPDATE auth_sessions")), false);
 });
 
 test("an inactive subscription can save the welcome preference", async t => {

@@ -23,7 +23,7 @@ test("PostgreSQL/HTTP: platform ownership, safe administration, tenant reads and
     await db.query("INSERT INTO agencies(name,slug,subscription_status,plan_tier) VALUES('Owner','owner','active','premium'),('Other','other','active','pro'),('Stripe','stripe','trial','pro'); UPDATE agencies SET stripe_subscription_id='sub_fixture' WHERE id=3");
     await db.query("INSERT INTO users(agency_id,full_name,email,password_hash,role,mfa_enabled,mfa_version) VALUES(1,'Owner','owner@example.test','fixture','admin',true,1),(2,'Manager','manager@example.test','fixture','admin',true,1),(2,'Sales','sales@example.test','fixture','commercial',true,1)");
     await db.query("INSERT INTO clients(agency_id,name,email) VALUES(1,'Own contact','own@example.test'),(2,'Other contact','other@example.test'); INSERT INTO agency_settings(agency_id,agency_name,currency) VALUES(1,'Owner','CAD'),(2,'Other','USD')");
-    t.mock.method(pool,"query",(sql,params)=>db.query(sql,params));
+    t.mock.method(pool,"query",(sql,params)=>sql.includes("FROM auth_sessions") ? Promise.resolve({rows:[{id:params[0]}]}) : db.query(sql,params));
     t.mock.method(pool,"connect",async()=>({query:(sql,params)=>db.query(sql,params),release(){}}));
     const app=express();app.use(express.json());app.use("/api/platform",router);app.use("/api/analytics",analytics);app.get("/api/clients",requireAuth,(req,res)=>res.json({ok:true}));app.use((error,req,res,next)=>res.status(500).json({message:error.message}));
     server=app.listen(0,"127.0.0.1");await new Promise(resolve=>server.once("listening",resolve));

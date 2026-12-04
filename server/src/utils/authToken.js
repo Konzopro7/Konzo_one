@@ -1,7 +1,8 @@
 import jwt from "jsonwebtoken";
+import { randomUUID } from "node:crypto";
 import { getJwtSecret } from "./jwtSecret.js";
 
-export function createAuthToken(user, { mfaVerified = false } = {}) {
+export function createAuthToken(user, { mfaVerified = false, sessionId = randomUUID() } = {}) {
   return jwt.sign(
     {
       userId: user.id,
@@ -10,7 +11,8 @@ export function createAuthToken(user, { mfaVerified = false } = {}) {
       email: user.email,
       purpose: "access",
       mfaVerified,
-      mfaVersion: user.mfa_version
+      mfaVersion: user.mfa_version,
+      jti: sessionId
     },
     getJwtSecret(),
     {

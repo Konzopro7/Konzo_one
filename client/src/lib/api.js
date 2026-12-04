@@ -1,11 +1,18 @@
 import axios from "axios";
+import { clearStoredSession, sessionIsIdle } from "./sessionActivity.js";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:4000/api"
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("kz_token");
+  let token = localStorage.getItem("kz_token");
+  if (token && sessionIsIdle()) {
+    clearStoredSession();
+    sessionStorage.setItem("kz_session_expired", "1");
+    window.dispatchEvent(new Event("kz-session-expired"));
+    token = null;
+  }
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -17,6 +24,12 @@ api.interceptors.response.use(
   (error) => {
     const status = error?.response?.status;
     const code = error?.response?.data?.code;
+
+    if (typeof window !== "undefined" && status === 401 && code === "SESSION_EXPIRED") {
+      clearStoredSession();
+      sessionStorage.setItem("kz_session_expired", "1");
+      window.dispatchEvent(new Event("kz-session-expired"));
+    }
 
     if (
       typeof window !== "undefined" &&

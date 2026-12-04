@@ -24,6 +24,7 @@ test("PostgreSQL/HTTP: mandatory MFA, enrollment, replay, recovery, lockout and 
     await db.query(`CREATE TEMP TABLE agencies (id SERIAL PRIMARY KEY,name TEXT,slug TEXT,plan_tier TEXT DEFAULT 'pro',subscription_status TEXT DEFAULT 'active',trial_ends_at TIMESTAMP,subscription_started_at TIMESTAMP,subscription_ends_at TIMESTAMP,is_suspended BOOLEAN DEFAULT false);
       CREATE TEMP TABLE users (id SERIAL PRIMARY KEY,agency_id INT REFERENCES agencies(id),full_name TEXT,email TEXT UNIQUE,password_hash TEXT,role TEXT,is_active BOOLEAN DEFAULT true,onboarding_status TEXT DEFAULT 'pending',avatar_url TEXT);
       CREATE TEMP TABLE agency_settings (agency_id INT,agency_name TEXT,agency_email TEXT);
+      CREATE TEMP TABLE auth_sessions (id UUID PRIMARY KEY,user_id INT REFERENCES users(id),last_activity_at TIMESTAMPTZ DEFAULT NOW(),created_at TIMESTAMPTZ DEFAULT NOW());
       CREATE TEMP TABLE audit_logs (id SERIAL PRIMARY KEY,agency_id INT,user_id INT,action VARCHAR(20),entity_type TEXT,entity_id INT,path TEXT,status_code INT,metadata JSONB,created_at TIMESTAMP DEFAULT NOW());
       INSERT INTO agencies(name,slug) VALUES ('Agency A','a'),('Agency B','b');`);
     const password = "Fixture-password-982!";
@@ -56,6 +57,9 @@ test("PostgreSQL/HTTP: mandatory MFA, enrollment, replay, recovery, lockout and 
     assert.equal(success.data.user.mfa_secret,undefined); assert.equal(success.data.user.password_hash,undefined);
     assert.equal(success.data.user.mfaEnabled,true);
     assert.equal((await get("/auth/me",success.data.token)).status,200);
+    assert.equal((await fetch(url+"/auth/activity",{method:"POST",headers:{Authorization:`Bearer ${success.data.token}`}})).status,204);
+    await db.query("UPDATE auth_sessions SET last_activity_at = NOW() - INTERVAL '11 minutes' WHERE user_id = 1");
+    assert.equal((await get("/auth/me",success.data.token)).status,401);
     assert.equal((await post("/auth/mfa/verify",{ ...challenge,code })).status,401);
     const second = (await login()).data;
     assert.equal(second.enrollmentRequired,false);
@@ -148,6 +152,8 @@ test("PostgreSQL/HTTP: mandatory MFA, enrollment, replay, recovery, lockout and 
     assert.equal(freshLogin.mfaRequired,true); assert.equal(freshLogin.enrollmentRequired,false);
     const freshSession = (await post("/auth/mfa/verify",{ ...freshLogin,code:success.data.recoveryCodes[2] })).data;
     assert.equal((await get("/auth/me",freshSession.token)).status,200);
+    assert.equal((await fetch(url+"/auth/logout",{method:"POST",headers:{Authorization:`Bearer ${freshSession.token}`}})).status,204);
+    assert.equal((await get("/auth/me",freshSession.token)).status,401);
     const expired = await issuePasswordReset("owner@example.test",req,{ operator:true });
     await db.query("UPDATE password_reset_tokens SET expires_at=NOW()-INTERVAL '1 second' WHERE consumed=false");
     assert.equal((await post("/auth/reset-password",{ token:expired.token,password:"Again-fixture-password!",confirmPassword:"Again-fixture-password!" })).status,400);

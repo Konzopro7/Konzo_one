@@ -7,6 +7,11 @@ import api from "../lib/api.js";
 
 const plans = [
   {
+    id: "free", label: "Gratuit", price: 0, highlight: false,
+    subtitle: "Pour démarrer sans carte bancaire",
+    features: ["1 utilisateur", "Jusqu'à 50 clients", "Devis et factures", "Sans automatisations"]
+  },
+  {
     id: "pro",
     label: "Pro",
     price: Number(import.meta.env.VITE_PLAN_PRICE_PRO_MONTHLY || 49),
@@ -36,13 +41,13 @@ const plans = [
   }
 ];
 
-function PlanCard({ plan }) {
-  const startUrl = `/login?mode=register&plan=${plan.id}&next=/billing`;
+function PlanCard({ plan, paymentsReady }) {
+  const startUrl = `/login?mode=register&plan=${plan.id}&next=${plan.id === "free" ? "/dashboard" : "/billing"}`;
 
   return (
     <article
       className={[
-        "relative rounded-3xl border bg-white p-6 shadow-soft transition-all",
+        "motion-card relative rounded-3xl border bg-white p-6 shadow-soft transition-all",
         plan.highlight
           ? "border-brand-400 ring-2 ring-brand-100"
           : "border-slate-200 hover:border-brand-200"
@@ -71,9 +76,10 @@ function PlanCard({ plan }) {
         ))}
       </ul>
 
-      <Link to={startUrl} className="btn-primary mt-6 w-full justify-center">
-        Démarrer l'essai gratuit
-      </Link>
+      {plan.id !== "free" && !paymentsReady ? <span className="btn-secondary mt-6 w-full cursor-not-allowed justify-center" role="status">Essai payant indisponible</span> :
+        <Link to={startUrl} className="btn-primary mt-6 w-full justify-center">
+          {plan.id === "free" ? "Créer un compte gratuit" : "Essayer 30 jours avec carte"}
+        </Link>}
     </article>
   );
 }
@@ -131,7 +137,7 @@ export default function PricingPage() {
             </h1>
             <p className="mt-4 max-w-2xl text-sm text-blue-50 sm:text-base">
               Devis, factures, ERP, équipe et paiements en ligne dans une plateforme unique.
-              Commence avec 30 jours d'essai gratuit, sans engagement.
+              Commence gratuitement sans carte, ou essaie Pro/Premium 30 jours avec une carte enregistrée dans Stripe. Le paiement mensuel démarre ensuite sauf annulation.
             </p>
             <div className="mt-7 flex flex-wrap gap-2">
               <Link
@@ -156,14 +162,14 @@ export default function PricingPage() {
           <div className="mb-5">
             <h2 className="font-heading text-3xl font-semibold text-slate-900">Tarification simple</h2>
             <p className="mt-2 text-sm text-slate-600">
-              Choisis ton niveau, active l'essai gratuit puis passe en abonnement mensuel.
+              Choisis un plan gratuit sans carte ou essaie Pro/Premium 30 jours avec un moyen de paiement enregistré dans Stripe.
             </p>
-            {!paymentsReady && <p role="status" className="mt-3 text-sm text-amber-700">Les essais gratuits sont ouverts. La souscription payante en ligne sera disponible après l’activation des paiements réels.</p>}
+            {!paymentsReady && <p role="status" className="mt-3 text-sm text-amber-700">Le plan Gratuit est disponible. L'essai Pro/Premium sera disponible lorsque Stripe sera opérationnel.</p>}
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-3">
             {plans.map((plan) => (
-              <PlanCard key={plan.id} plan={plan} />
+              <PlanCard key={plan.id} plan={plan} paymentsReady={paymentsReady} />
             ))}
           </div>
         </section>
@@ -177,7 +183,7 @@ export default function PricingPage() {
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Étape 2</p>
-              <p className="mt-2 text-sm font-medium text-slate-800">Essai gratuit 30 jours</p>
+              <p className="mt-2 text-sm font-medium text-slate-800">Gratuit sans carte ou essai payant 30 jours avec carte</p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Étape 3</p>

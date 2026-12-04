@@ -1,5 +1,5 @@
-import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import AppLayout from "./layout/AppLayout.jsx";
 
@@ -36,6 +36,14 @@ function RouteLoader() {
 }
 
 export default function App() {
+  const location = useLocation();
+  useEffect(() => {
+    const publicPage = ["/", "/pricing"].includes(location.pathname);
+    const robots = document.querySelector('meta[name="robots"]');
+    if (robots) robots.setAttribute("content", publicPage ? "index,follow" : "noindex,nofollow");
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) canonical.setAttribute("href", location.pathname === "/pricing" ? "https://konzocrm.com/pricing" : "https://konzocrm.com/");
+  }, [location.pathname]);
   return (
     <Suspense fallback={<RouteLoader />}>
       <Routes>

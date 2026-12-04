@@ -27,7 +27,7 @@ export async function syncStripeSubscription(subscription, { agencyId = null, at
 }
 
 export async function confirmStripeCheckout(session, agencyId, execute = query) {
-  if (!Number.isInteger(agencyId) || agencyId < 1 || session.mode !== "subscription" || session.status !== "complete" || session.payment_status !== "paid" ||
+  if (!Number.isInteger(agencyId) || agencyId < 1 || session.mode !== "subscription" || session.status !== "complete" || !["paid", "no_payment_required"].includes(session.payment_status) ||
       Number(session.metadata?.agencyId) !== agencyId || !stripeId(session.subscription)) {
     const error = new Error("Le paiement Stripe n'est pas confirmé pour cette entreprise.");
     error.status = 409;
@@ -35,7 +35,14 @@ export async function confirmStripeCheckout(session, agencyId, execute = query) 
   }
   const subscription = await getStripeClient().subscriptions.retrieve(stripeId(session.subscription));
   if (stripeId(subscription.customer) !== stripeId(session.customer) || stripeId(subscription) !== stripeId(session.subscription)) throw new Error("Stripe subscription/customer mismatch.");
-  const row = await syncStripeSubscription(subscription, { agencyId, attach: subscription.status === "active", execute });
+  if (session.payment_status === "no_payment_required" &&
+      (subscription.status !== "trialing" || !stripeId(subscription.default_payment_method) ||
+       !Number.isFinite(Number(subscription.trial_end)) || Number(subscription.trial_end) <= Date.now() / 1000)) {
+    const error = new Error("L'essai payant nécessite un moyen de paiement enregistré dans Stripe.");
+    error.status = 409;
+    throw error;
+  }
+  const row = await syncStripeSubscription(subscription, { agencyId, attach: ["active", "trialing"].includes(subscription.status), execute });
   if (!row) throw new Error("Stripe subscription does not match this workspace and its configured plan.");
   if (session.metadata?.newsletterCoupon) {
     await execute(`UPDATE agencies SET newsletter_discount_redeemed_at=COALESCE(newsletter_discount_redeemed_at,NOW())

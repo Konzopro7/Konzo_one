@@ -708,6 +708,19 @@ test("email preview is sandboxed and edits preserve template variables", async (
   );
   assert.equal(globalThis.__workspaceTest.saved.data.quoteEmailBody, body);
 });
+
+test("document branding is saved in existing settings and free reminders stay disabled", async () => {
+  globalThis.__workspaceTest.auth.user.subscription = { planTier: "free" };
+  const ui = await render(Settings);
+  act(() => ui.findByProps({ id: "tab-billing" }).props.onClick());
+  act(() => ui.findByProps({ id: "documentPrimaryColor" }).props.onChange({ target: { value: "#123456" } }));
+  act(() => ui.findByProps({ id: "documentFooterText" }).props.onChange({ target: { value: "À bientôt." } }));
+  act(() => ui.findByProps({ id: "tab-reminders" }).props.onClick());
+  assert.equal(ui.findByProps({ "aria-label": "Activer les relances automatiques" }).props.disabled, true);
+  await act(async () => ui.findByType("form").props.onSubmit({ preventDefault() {} }));
+  assert.equal(globalThis.__workspaceTest.saved.data.documentPrimaryColor, "#123456");
+  assert.equal(globalThis.__workspaceTest.saved.data.documentFooterText, "À bientôt.");
+});
 test("read-only users cannot edit settings or submit changes", async () => {
   globalThis.__workspaceTest.auth = {
     isAdmin: false,

@@ -14,6 +14,7 @@ export default function BillingPage() {
   const [status, setStatus] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const confirmingSessionRef = useRef("");
+  const startingCheckoutRef = useRef(false);
 
   async function loadStatus() {
     const { data } = await api.get("/billing/status");
@@ -61,7 +62,9 @@ export default function BillingPage() {
     api
       .post("/billing/confirm-checkout", { sessionId })
       .then(async ({ data }) => {
-        if (data.subscription?.subscriptionStatus === "active")
+        if (data.subscription?.subscriptionStatus === "trial")
+          toast.success("Carte enregistrée. Votre essai de 30 jours est actif.");
+        else if (data.subscription?.subscriptionStatus === "active")
           toast.success("Paiement confirmé. Ton abonnement est actif.");
         else
           toast.error(
@@ -81,7 +84,7 @@ export default function BillingPage() {
   }, [searchParams, setSearchParams]);
 
   const currentPlan =
-    status?.subscription?.planTier || user?.subscription?.planTier || "pro";
+    status?.subscription?.planTier || user?.subscription?.planTier || "free";
   const subscriptionStatus =
     status?.subscription?.subscriptionStatus ||
     user?.subscription?.subscriptionStatus ||
@@ -91,6 +94,29 @@ export default function BillingPage() {
     user?.subscription?.trialDaysLeft ??
     0;
   const needsRenewal = ["canceled", "past_due"].includes(subscriptionStatus);
+
+  useEffect(() => {
+    const requestedPlan = searchParams.get("start");
+    if (loading || loadError || !isAdmin || startingCheckoutRef.current ||
+        !["pro", "premium"].includes(requestedPlan) ||
+        status?.subscription?.stripeSubscriptionId) return;
+    startingCheckoutRef.current = true;
+    setSearchParams({}, { replace: true });
+    startPlanCheckout(requestedPlan);
+  }, [loading, loadError, isAdmin, searchParams, status?.subscription?.stripeSubscriptionId]);
+
+  async function chooseFreePlan() {
+    if (!isAdmin || processingPlan) return;
+    setProcessingPlan("free");
+    try {
+      const { data } = await api.post("/billing/free");
+      setStatus((current) => ({ ...current, subscription: data.subscription }));
+      await refreshUser?.();
+      toast.success("Plan Gratuit activé.");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Impossible d'activer le plan Gratuit.");
+    } finally { setProcessingPlan(""); }
+  }
 
   function planActionLabel(planTier, label) {
     if (processingPlan === planTier) {
@@ -107,7 +133,7 @@ export default function BillingPage() {
 
   const statusLabel = useMemo(() => {
     if (subscriptionStatus === "active") {
-      return "Actif";
+      return currentPlan === "free" ? "Plan gratuit" : "Actif";
     }
     if (subscriptionStatus === "trial") {
       return `Essai gratuit (${trialDaysLeft} jour${trialDaysLeft > 1 ? "s" : ""})`;
@@ -119,7 +145,7 @@ export default function BillingPage() {
       return "Annulé";
     }
     return subscriptionStatus;
-  }, [subscriptionStatus, trialDaysLeft]);
+  }, [subscriptionStatus, trialDaysLeft, currentPlan]);
 
   async function startPlanCheckout(planTier) {
     if (!isAdmin) {
@@ -282,8 +308,7 @@ export default function BillingPage() {
               Abonnement SaaS
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Gère tes plans Pro/Premium, ton essai gratuit 30 jours et la
-              facturation mensuelle.
+              Gère le plan Gratuit ou choisis Pro/Premium avec 30 jours d’essai et une carte enregistrée dans Stripe.
             </p>
           </div>
           <span
@@ -311,7 +336,7 @@ export default function BillingPage() {
         <article className="card">
           <p className="text-sm text-slate-500">Essai gratuit restant</p>
           <p className="mt-2 font-heading text-2xl font-semibold text-slate-900">
-            {trialDaysLeft} jour{trialDaysLeft > 1 ? "s" : ""}
+            {subscriptionStatus === "trial" ? `${trialDaysLeft} jour${trialDaysLeft > 1 ? "s" : ""}` : "—"}
           </p>
         </article>
         <article className="card">
@@ -331,7 +356,16 @@ export default function BillingPage() {
         </section>
       )}
 
-      <section className="grid gap-4 lg:grid-cols-2">
+      <section className="grid gap-4 lg:grid-cols-3">
+        <article className="card border border-slate-200">
+          <h3 className="font-heading text-xl font-semibold text-slate-900">Plan Gratuit</h3>
+          <p className="mt-2 text-3xl font-semibold text-slate-900">0 $ / mois</p>
+          <p className="mt-4 text-sm text-slate-600">1 utilisateur · 50 clients · sans automatisations · aucune carte requise.</p>
+          <button type="button" className="btn-secondary mt-5 w-full" disabled={!isAdmin || Boolean(processingPlan) || currentPlan === "free" && subscriptionStatus === "active" || Boolean(status?.subscription?.stripeSubscriptionId && subscriptionStatus !== "canceled")} onClick={chooseFreePlan}>
+            {currentPlan === "free" && subscriptionStatus === "active" ? "Plan actuel" : "Choisir Gratuit"}
+          </button>
+          {status?.subscription?.stripeSubscriptionId && subscriptionStatus !== "canceled" && <p className="mt-2 text-xs text-slate-500">Annulez d’abord votre abonnement Stripe ; vous pourrez choisir Gratuit à sa fin.</p>}
+        </article>
         <article className="card border border-brand-200">
           <div className="flex items-center justify-between">
             <h3 className="font-heading text-xl font-semibold text-slate-900">

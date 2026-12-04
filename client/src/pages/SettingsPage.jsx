@@ -25,6 +25,9 @@ const initialSettings = {
   agencyEmail: "",
   agencyPhone: "",
   neq: "",
+  documentPrimaryColor: "#0B3C5D",
+  documentAccentColor: "#2EC4B6",
+  documentFooterText: "Merci pour votre confiance.",
   paymentTerms: "Paiement sous 15 jours.",
   currency: "CAD",
   reminderEnabled: true,
@@ -125,7 +128,7 @@ function SupportContacts() {
 }
 
 export default function SettingsPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const defaultLogoSrc = `${import.meta.env.BASE_URL}logo.svg`;
   const [tab, setTab] = useState("identity");
   const [emailKind, setEmailKind] = useState("quote");
@@ -439,7 +442,11 @@ export default function SettingsPage() {
                 {field("paymentTerms", "Conditions de paiement", "text", {
                   required: true,
                 })}
+                {field("documentPrimaryColor", "Couleur principale du PDF", "color")}
+                {field("documentAccentColor", "Couleur d’accent du PDF", "color")}
+                {field("documentFooterText", "Message en bas du document", "text", { maxLength: 120, required: true })}
               </div>
+              <p className="mt-3 text-xs text-slate-500">Choisissez une couleur principale foncée pour garder le texte lisible. Votre logo, ces couleurs et ce message s’appliquent aux devis, factures et bons d’achat.</p>
               <div className="integration-row">
                 <span className="stripe-wordmark">stripe</span>
                 <div className="flex-1">
@@ -494,7 +501,7 @@ export default function SettingsPage() {
                   role="switch"
                   aria-checked={form.reminderEnabled}
                   aria-label="Activer les relances automatiques"
-                  disabled={!isAdmin}
+                  disabled={!isAdmin || user?.subscription?.planTier === "free"}
                   className={`toggle ${form.reminderEnabled ? "on" : ""}`}
                   onClick={() =>
                     update("reminderEnabled", !form.reminderEnabled)
@@ -628,9 +635,9 @@ export default function SettingsPage() {
                 {form.neq && <p className="text-[11px] text-slate-500">NEQ : {form.neq}</p>}
               </div>
             </div>
-            <div className="document-rule" />
+            <div className="document-rule" style={{ backgroundColor: form.documentAccentColor }} />
             <div className="flex justify-between text-xs">
-              <span className="font-bold text-slate-800">DEVIS</span>
+              <span className="font-bold" style={{ color: form.documentPrimaryColor }}>DEVIS</span>
               <span className="text-slate-400">Aperçu de mise en page</span>
             </div>
             <div className="document-lines" aria-hidden="true">
@@ -649,6 +656,7 @@ export default function SettingsPage() {
             <p className="mt-5 text-right text-[10px] text-slate-400">
               Montants en dollars canadiens · CAD
             </p>
+            <p className="mt-3 border-t border-slate-100 pt-3 text-[10px] text-slate-500">{form.documentFooterText}</p>
           </div>
           <p className="mt-4 text-xs leading-6 text-slate-500">
             Votre logo et vos coordonnées accompagnent chaque document envoyé à

@@ -1,4 +1,4 @@
-export const PLAN_TIERS = ["pro", "premium"];
+export const PLAN_TIERS = ["free", "pro", "premium"];
 export const SUBSCRIPTION_STATUSES = ["trial", "active", "past_due", "canceled"];
 
 export function mapStripeSubscriptionStatus(status) {

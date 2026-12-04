@@ -17,7 +17,7 @@ export default function StatCard({
             ? Users
             : UserRound;
   return (
-    <article className={`metric-card ${accent ? "metric-accent" : ""}`}>
+    <article className={`metric-card motion-card ${accent ? "metric-accent" : ""}`}>
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-semibold">{title}</p>
         <span className="metric-icon">

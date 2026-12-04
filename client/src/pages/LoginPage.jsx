@@ -25,7 +25,7 @@ const initialRegister = {
   fullName: "",
   email: "",
   password: "",
-  planTier: "pro",
+  planTier: "free",
 };
 
 function parseMode(searchParams) {
@@ -35,7 +35,7 @@ function parseMode(searchParams) {
 
 function parsePlan(searchParams) {
   const plan = String(searchParams.get("plan") || "").toLowerCase();
-  return plan === "premium" ? "premium" : "pro";
+  return ["free", "pro", "premium"].includes(plan) ? plan : "free";
 }
 
 function parseNext(searchParams) {
@@ -47,6 +47,7 @@ function parseNext(searchParams) {
 }
 
 function PlanPill({ activePlan }) {
+  if (activePlan === "free") return <div className="rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm"><p className="font-semibold text-white">Plan Gratuit · 0 $/mois</p><p className="text-xs text-blue-100">1 utilisateur, 50 clients, sans automatisations. Aucune carte demandée.</p></div>;
   const amount =
     activePlan === "premium"
       ? Number(import.meta.env.VITE_PLAN_PRICE_PREMIUM_MONTHLY || 99)
@@ -58,7 +59,7 @@ function PlanPill({ activePlan }) {
       <p className="mt-1 font-semibold text-white">
         {activePlan.toUpperCase()} - {formatCurrency(amount)}/mois
       </p>
-      <p className="text-xs text-blue-100">Essai gratuit 30 jours inclus</p>
+      <p className="text-xs text-blue-100">30 jours d’essai avec carte enregistrée via Stripe, puis prélèvement mensuel sauf annulation.</p>
     </div>
   );
 }
@@ -67,10 +68,6 @@ export default function LoginPage({ recoveryMode = null }) {
   const { isAuthenticated, user, login, register } = useAuth();
   const routeLocation=useLocation();
   const [searchParams] = useSearchParams();
-  const redirectAfterAuth = useMemo(
-    () => searchParams.has("next") ? parseNext(searchParams) : routeLocation.state?.from ? parseNext(new URLSearchParams({next:routeLocation.state.from})) : user?.isPlatformAdmin ? "/platform" : "/dashboard",
-    [searchParams,routeLocation.state,user?.isPlatformAdmin],
-  );
   const [mode, setMode] = useState(() => parseMode(searchParams));
   const [loading, setLoading] = useState(false);
   const [challenge, setChallenge] = useState(null);
@@ -80,6 +77,10 @@ export default function LoginPage({ recoveryMode = null }) {
     ...initialRegister,
     planTier: parsePlan(searchParams),
   }));
+  const redirectAfterAuth = useMemo(
+    () => mode === "register" ? (registerForm.planTier === "free" ? "/dashboard" : `/billing?start=${registerForm.planTier}`) : searchParams.has("next") ? parseNext(searchParams) : routeLocation.state?.from ? parseNext(new URLSearchParams({next:routeLocation.state.from})) : user?.isPlatformAdmin ? "/platform" : "/dashboard",
+    [searchParams,routeLocation.state,user?.isPlatformAdmin,mode,registerForm.planTier],
+  );
 
   useEffect(() => {
     setMode(parseMode(searchParams));
@@ -180,7 +181,7 @@ export default function LoginPage({ recoveryMode = null }) {
           <div className="auth-benefits">
             <span>
               <Check size={15} />
-              30 jours d’essai
+              Plan gratuit ou essai Pro/Premium
             </span>
             <span>
               <Check size={15} />
@@ -267,20 +268,20 @@ export default function LoginPage({ recoveryMode = null }) {
                   />
                 </div>
                 <div>
-                  <label className="field-label">Plan cible après essai</label>
+                  <label className="field-label">Votre plan</label>
                   <select
                     className="field-input"
                     value={registerForm.planTier}
                     onChange={(event) =>
                       setRegisterForm((prev) => ({
                         ...prev,
-                        planTier:
-                          event.target.value === "premium" ? "premium" : "pro",
+                        planTier: ["free", "pro", "premium"].includes(event.target.value) ? event.target.value : "free",
                       }))
                     }
                   >
-                    <option value="pro">Pro</option>
-                    <option value="premium">Premium</option>
+                    <option value="free">Gratuit · sans carte</option>
+                    <option value="pro">Pro · 49 $/mois après 30 jours</option>
+                    <option value="premium">Premium · 99 $/mois après 30 jours</option>
                   </select>
                 </div>
               </>
@@ -363,8 +364,9 @@ export default function LoginPage({ recoveryMode = null }) {
                 ? "Traitement..."
                 : mode === "login"
                   ? "Accéder à mon espace"
-                  : "Démarrer mon essai gratuit"}
+                  : registerForm.planTier === "free" ? "Créer mon compte gratuit" : "Créer mon compte et continuer vers Stripe"}
             </button>
+            {mode === "register" && registerForm.planTier !== "free" && <p className="text-xs leading-5 text-slate-500">Stripe demandera votre moyen de paiement avant le début de l’essai de 30 jours. Le plan choisi sera prélevé automatiquement chaque mois après l’essai, sauf annulation avant la fin.</p>}
           </form>
           {mode === "login" && <div className="mt-4 text-right"><Link to="/forgot-password" className="text-sm font-semibold text-brand-600 hover:underline">Mot de passe oublié ?</Link></div>}
           </>}

@@ -74,7 +74,7 @@ export default function AppLayout() {
           </div>
           {location.pathname !== '/settings' && <NewsletterSection prompt />}
           <Suspense fallback={<section className="card"><p className="text-sm text-slate-500">Chargement de la page…</p></section>}>
-            {user?.subscription?.isSuspended && !accountPage ? <section className="card"><p role="alert" className="text-sm text-red-600">Votre entreprise est suspendue. Contactez l’administrateur de la plateforme pour rétablir l’accès.</p></section> : billingRequired && !accountPage ? <section className="card"><p role="alert" className="text-sm text-slate-600">Votre essai est terminé ou votre abonnement est inactif. Activez un abonnement pour retrouver l’accès au CRM. Vos données sont conservées.</p><Link to="/billing" className="btn-primary mt-4">Gérer mon abonnement</Link></section> : <Outlet />}
+            {user?.subscription?.isSuspended && !accountPage ? <section className="card"><p role="alert" className="text-sm text-red-600">Votre entreprise est suspendue. Contactez l’administrateur de la plateforme pour rétablir l’accès.</p></section> : billingRequired && !accountPage ? <section className="card"><p role="alert" className="text-sm text-slate-600">Votre plan nécessite un moyen de paiement ou votre abonnement est inactif. Choisissez Gratuit, Pro ou Premium pour retrouver l’accès au CRM. Vos données sont conservées.</p><Link to="/billing" className="btn-primary mt-4">Gérer mon abonnement</Link></section> : <Outlet />}
           </Suspense>
         </main>
       </div>

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import { query } from "../db.js";
+import { query, withTransaction } from "../db.js";
+import { assertClientCapacity } from "../services/freePlanLimits.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireRole } from "../middleware/requireRole.js";
 import {
@@ -173,11 +174,14 @@ router.post("/", requireRole("admin", "commercial"), async (req, res, next) => {
       payload.phone || null,
       ...profile.map(([, value]) => value),
     ];
-    const { rows } = await query(
-      `INSERT INTO clients (${columns.join(", ")})
-       VALUES (${values.map((_, index) => `$${index + 1}`).join(", ")}) RETURNING *`,
-      values,
-    );
+    const { rows } = await withTransaction(async (client) => {
+      await assertClientCapacity(client, req.user.agencyId, req.user.subscription.planTier);
+      return client.query(
+        `INSERT INTO clients (${columns.join(", ")})
+         VALUES (${values.map((_, index) => `$${index + 1}`).join(", ")}) RETURNING *`,
+        values,
+      );
+    });
 
     const client = rows[0];
     return res.status(201).json({
@@ -190,6 +194,7 @@ router.post("/", requireRole("admin", "commercial"), async (req, res, next) => {
       createdAt: client.created_at,
     });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
     return next(error);
   }
 });

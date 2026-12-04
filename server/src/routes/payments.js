@@ -243,7 +243,7 @@ export async function handleStripeWebhook(req, res) {
           await markInvoicePaidBySession(object, execute);
         else if (
           object.mode === "subscription" &&
-          object.payment_status === "paid"
+          ["paid", "no_payment_required"].includes(object.payment_status)
         ) {
           await confirmStripeCheckout(
             object,

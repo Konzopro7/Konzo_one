@@ -143,7 +143,7 @@ router.get("/overview", async (req, res, next) => {
           `SELECT
             COUNT(*)::INT AS total_agencies,
             COUNT(*) FILTER (WHERE subscription_status = 'trial' AND trial_ends_at > NOW())::INT AS active_trials,
-            COUNT(*) FILTER (WHERE subscription_status = 'active')::INT AS active_subscriptions,
+            COUNT(*) FILTER (WHERE subscription_status = 'active' AND plan_tier <> 'free')::INT AS active_subscriptions,
             COUNT(*) FILTER (WHERE subscription_status = 'past_due')::INT AS past_due,
             COUNT(*) FILTER (WHERE subscription_status = 'canceled')::INT AS canceled,
             COUNT(*) FILTER (WHERE plan_tier = 'pro')::INT AS pro_count,

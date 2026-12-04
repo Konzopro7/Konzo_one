@@ -13,6 +13,7 @@ import { startMfaChallenge, setupMfa, verifyMfa } from "../services/mfa.js";
 import { securityAudit } from "../services/securityAudit.js";
 import { requestPasswordReset, resetPassword } from "../services/passwordReset.js";
 import { sendEmail, isEmailConfigured } from "../services/mailer.js";
+import { realPaymentsReady } from "../services/stripeClient.js";
 
 const router = Router();
 router.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
@@ -50,7 +51,7 @@ const registerSchema = z.object({
   fullName: z.string().min(2, "Full name is required."),
   email: emailSchema,
   password: newPasswordSchema,
-  planTier: z.enum(["pro", "premium"]).default("pro")
+  planTier: z.enum(["free", "pro", "premium"]).default("free")
 });
 
 const loginSchema = z.object({
@@ -119,6 +120,9 @@ router.post("/register", async (req, res, next) => {
     }
 
     const payload = parsed.data;
+    if (payload.planTier !== "free" && process.env.NODE_ENV === "production" && !realPaymentsReady({ subscription: true })) {
+      return res.status(503).json({ message: "L'essai Pro/Premium est temporairement indisponible. Le plan Gratuit reste accessible sans carte." });
+    }
     const email = payload.email.trim().toLowerCase();
     if (isPlatformAdminEmail(email)) {
       return res.status(403).json({ message: "This account must be provisioned by the platform operator." });
@@ -134,10 +138,10 @@ router.post("/register", async (req, res, next) => {
 
       const slug = await buildUniqueAgencySlug(client, payload.agencyName);
       const agencyInsert = await client.query(
-        `INSERT INTO agencies (name, slug, plan_tier)
-         VALUES ($1, $2, $3)
+        `INSERT INTO agencies (name, slug, plan_tier, subscription_status)
+         VALUES ($1, $2, $3, $4)
          RETURNING id, name, plan_tier, subscription_status, trial_ends_at`,
-        [payload.agencyName.trim(), slug, payload.planTier]
+        [payload.agencyName.trim(), slug, payload.planTier, payload.planTier === "free" ? "active" : "past_due"]
       );
       const agency = agencyInsert.rows[0];
 

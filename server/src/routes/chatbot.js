@@ -253,6 +253,8 @@ async function autoReplyIfEnabled(channel, conversation, inboundBody, contactNam
   if (!channel.auto_reply_enabled) {
     return null;
   }
+  const plan = await query("SELECT plan_tier FROM agencies WHERE id = $1", [channel.agency_id]);
+  if (plan.rows[0]?.plan_tier === "free") return null;
   if (!simulateOnly && !hasWhatsappCredentials(channel)) return null;
 
   const body = renderAutoReply(channel.auto_reply_message, {
@@ -438,7 +440,7 @@ router.put("/settings", requireRole("admin"), async (req, res, next) => {
         accessToken,
         verifyToken,
         payload.isActive,
-        payload.autoReplyEnabled,
+        req.user.subscription.planTier === "free" ? false : payload.autoReplyEnabled,
         payload.autoReplyMessage?.trim() ||
           "Bonjour {{contactName}}, merci pour votre message. Nous revenons vers vous rapidement."
       ]

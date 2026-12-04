@@ -92,9 +92,11 @@ async function logReminder({
 
 async function getAgencySettings(agencyId) {
   const { rows } = await query(
-    `SELECT agency_name, currency, reminder_enabled, quote_followup_days, invoice_due_days_before
-     FROM agency_settings
-     WHERE agency_id = $1`,
+    `SELECT s.agency_name, s.currency, s.reminder_enabled, s.quote_followup_days, s.invoice_due_days_before,
+            a.plan_tier
+     FROM agency_settings s
+     JOIN agencies a ON a.id = s.agency_id
+     WHERE s.agency_id = $1`,
     [agencyId]
   );
   return rows[0] || null;
@@ -150,7 +152,7 @@ async function collectQuoteCandidates(agencyId, followupDays) {
 
 async function runAgencyReminderSweep(agencyId) {
   const settings = await getAgencySettings(agencyId);
-  if (!settings || !settings.reminder_enabled) {
+  if (!settings || !settings.reminder_enabled || settings.plan_tier === "free") {
     return {
       agencyId,
       skipped: true,
@@ -255,9 +257,9 @@ async function runAgencyReminderSweep(agencyId) {
 
 async function listAgencyIdsWithEnabledReminders() {
   const { rows } = await query(
-    `SELECT agency_id
-     FROM agency_settings
-     WHERE reminder_enabled = true`
+    `SELECT s.agency_id
+     FROM agency_settings s JOIN agencies a ON a.id = s.agency_id
+     WHERE s.reminder_enabled = true AND a.plan_tier <> 'free'`
   );
   return rows.map((row) => row.agency_id);
 }
@@ -340,7 +342,7 @@ export async function getReminderSummary(agencyId) {
   ]);
 
   return {
-    reminderEnabled: settings.reminder_enabled,
+    reminderEnabled: settings.reminder_enabled && settings.plan_tier !== "free",
     invoiceDueSoonCount: Number(dueSoonRes.rows[0]?.count || 0),
     invoiceOverdueCount: Number(overdueRes.rows[0]?.count || 0),
     quoteFollowupCount: Number(quoteRes.rows[0]?.count || 0),

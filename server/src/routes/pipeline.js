@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { query, withTransaction } from "../db.js";
+import { assertClientCapacity } from "../services/freePlanLimits.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireRole } from "../middleware/requireRole.js";
 
@@ -265,6 +266,7 @@ router.post("/prospects/:id/convert-to-client", requireRole("admin", "commercial
         return;
       }
 
+      await assertClientCapacity(client, req.user.agencyId, req.user.subscription?.planTier);
       const created = await client.query(
         `INSERT INTO clients (agency_id, created_by, name, company, email, phone)
          VALUES ($1, $2, $3, $4, $5, $6)

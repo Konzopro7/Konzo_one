@@ -4,7 +4,13 @@ import { readFile } from "node:fs/promises";
 import { PRODUCT_NAME } from "../../../shared/brand.mjs";
 import { ownedImagePath } from "../utils/uploadPaths.js";
 
-const C = { primary: "#0B3C5D", accent: "#2EC4B6", text: "#11243A", muted: "#6C7A89", line: "#DDE4EE", panel: "#F7FAFD" };
+const DEFAULT_COLORS = { primary: "#0B3C5D", accent: "#2EC4B6", text: "#11243A", muted: "#6C7A89", line: "#DDE4EE", panel: "#F7FAFD" };
+const safeColor = (value, fallback) => /^#[0-9a-fA-F]{6}$/.test(String(value || "")) ? value : fallback;
+const darkEnough = (hex) => {
+  const rgb = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
+  return rgb.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0) <= 0.18;
+};
 const statusLabels = { draft: "Brouillon", sent: "Envoyé", accepted: "Accepté", refused: "Refusé", pending: "En attente de paiement", paid: "Payée" };
 const money = value => new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD" }).format(Number(value || 0));
 const date = value => {
@@ -32,6 +38,10 @@ function linesFor(doc, text, width) {
 }
 
 export async function buildBusinessPdf({ documentType, data, items = [], client, settings }) {
+  const chosenPrimary = safeColor(settings?.document_primary_color, DEFAULT_COLORS.primary);
+  const C = { ...DEFAULT_COLORS,
+    primary: darkEnough(chosenPrimary) ? chosenPrimary : DEFAULT_COLORS.primary,
+    accent: safeColor(settings?.document_accent_color, DEFAULT_COLORS.accent) };
   const title = documentType === "quote" ? "DEVIS" : documentType === "purchase" ? "BON D’ACHAT" : "FACTURE";
   const company = settings?.agency_name || PRODUCT_NAME;
   const doc = new PDFDocument({ size: "A4", margin: 48, bufferPages: true, info: { Title: `${title} ${data.number}`, Author: company } });
@@ -193,7 +203,7 @@ export async function buildBusinessPdf({ documentType, data, items = [], client,
     doc.page.margins.bottom = 0;
     doc.moveTo(left, doc.page.height - 55).lineTo(right, doc.page.height - 55).strokeColor(C.line).stroke();
     doc.font("Helvetica").fontSize(8).fillColor(C.muted);
-    text("Merci pour votre confiance.", left, doc.page.height - 42, { width: 280, lineBreak: false });
+    text(String(settings?.document_footer_text || "Merci pour votre confiance.").slice(0, 120), left, doc.page.height - 42, { width: 280, lineBreak: false, height: 14, ellipsis: true });
     text(`${data.number} · ${i - pages.start + 1} / ${pages.count}`, 350, doc.page.height - 42, { width: right - 350, align: "right", lineBreak: false });
   }
   doc.end();

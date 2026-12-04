@@ -43,6 +43,15 @@ test("PostgreSQL: trial expiry, paid Stripe activation, tenant scope and idempot
     const updated=await confirmStripeCheckout(session,1);
     assert.equal(updated.subscription_status,'active');
     assert.equal(updated.subscription_ends_at.getTime(),end*1000);
+    const trialSession={...session,id:'cs_trial',customer:'cus_two',subscription:'sub_trial',payment_status:'no_payment_required',metadata:{agencyId:'2'}};
+    subscription={id:'sub_trial',customer:'cus_two',status:'trialing',metadata:{agencyId:'2'},trial_end:end,
+      items:{data:[{price:{id:'price_pro'},current_period_start:end-30*86400,current_period_end:end}]}};
+    await assert.rejects(confirmStripeCheckout(trialSession,2),{status:409});
+    subscription={...subscription,default_payment_method:'pm_saved'};
+    const trial=await confirmStripeCheckout(trialSession,2);
+    assert.equal(trial.subscription_status,'trial');
+    assert.equal(trial.stripe_subscription_id,'sub_trial');
+    subscription={id:'sub_one',customer:'cus_one',status:'active',metadata:{agencyId:'1'},items:{data:[{price:{id:'price_pro'},current_period_start:end-30*86400,current_period_end:end}]}};
     async function deliver(id,type,object,livemode=false){
       const body=JSON.stringify({id,type,livemode,data:{object}});
       const signature=Stripe.webhooks.generateTestHeaderString({payload:body,secret:'whsec_fixture'});

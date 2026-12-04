@@ -38,6 +38,12 @@ assertJwtSecretConfigured();
 mfaKey();
 
 const app = express();
+app.use("/api", (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  next();
+});
 const port = Number(process.env.PORT || 4000);
 // The VPS uses a local Nginx proxy; never trust arbitrary client headers.
 if (process.env.TRUST_PROXY === "loopback") app.set("trust proxy", "loopback");

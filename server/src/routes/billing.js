@@ -23,6 +23,7 @@ const confirmCheckoutSchema = z.object({
 
 function getPlanCatalog() {
   return {
+    free: { id: "free", label: "Gratuit", monthlyPrice: 0, maxUsers: 1, maxClients: 50, automations: false },
     pro: {
       id: "pro",
       label: "Pro",
@@ -218,8 +219,11 @@ router.post("/checkout-session", requireRole("admin"), async (req, res, next) =>
       `${process.env.PUBLIC_CLIENT_URL || process.env.CLIENT_URL?.split(",")[0] || "http://localhost:5173"}/billing?billing=cancelled`;
 
     const newsletterCoupon = await newsletterCheckoutDiscount(req.user.agencyId, targetPlan.stripePriceId);
+    const trialDays = agency.stripe_subscription_id ? 0 : Math.min(30, Math.max(0,
+      Math.ceil((new Date(agency.trial_ends_at).getTime() - Date.now()) / 86_400_000)));
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
+      payment_method_collection: "always",
       ...(newsletterCoupon ? { discounts: [{ coupon: newsletterCoupon }] } : {}),
       customer: customerId,
       success_url: successUrl,
@@ -235,7 +239,13 @@ router.post("/checkout-session", requireRole("admin"), async (req, res, next) =>
         planTier: payload.planTier,
         ...(newsletterCoupon ? { newsletterCoupon } : {})
       },
-      subscription_data: { metadata: { agencyId: String(req.user.agencyId), planTier: payload.planTier } }
+      subscription_data: {
+        metadata: { agencyId: String(req.user.agencyId), planTier: payload.planTier },
+        ...(trialDays ? {
+          trial_period_days: trialDays,
+          trial_settings: { end_behavior: { missing_payment_method: "cancel" } }
+        } : {})
+      }
     });
 
     return res.json({
@@ -246,6 +256,27 @@ router.post("/checkout-session", requireRole("admin"), async (req, res, next) =>
     if (error.status) return res.status(error.status).json({ message: error.message, code: error.code });
     return next(error);
   }
+});
+
+router.post("/free", requireRole("admin"), async (req, res, next) => {
+  try {
+    const agency = await fetchAgencySubscription(req.user.agencyId);
+    if (!agency) return res.status(404).json({ message: "Agency not found." });
+    if (agency.stripe_subscription_id && agency.subscription_status !== "canceled") {
+      return res.status(409).json({ message: "Annulez d'abord l'abonnement Stripe et attendez sa fin avant de choisir le plan Gratuit." });
+    }
+    const limits = await query(`SELECT
+      (SELECT COUNT(*)::integer FROM users WHERE agency_id=$1 AND is_active=true) AS users,
+      (SELECT COUNT(*)::integer FROM clients WHERE agency_id=$1) AS clients`, [req.user.agencyId]);
+    if (limits.rows[0].users > 1 || limits.rows[0].clients > 50) {
+      return res.status(409).json({ message: "Le plan Gratuit est limité à 1 utilisateur actif et 50 clients. Réduisez ces nombres avant de changer de plan." });
+    }
+    const { rows } = await query(`UPDATE agencies SET plan_tier='free', subscription_status='active',
+      stripe_subscription_id=NULL, updated_at=NOW()
+      WHERE id=$1 AND (stripe_subscription_id IS NULL OR subscription_status='canceled') RETURNING *`, [req.user.agencyId]);
+    if (!rows[0]) return res.status(409).json({ message: "L'abonnement a changé. Rechargez la page avant de choisir Gratuit." });
+    return res.json({ subscription: mapSubscriptionPayload(rows[0]) });
+  } catch (error) { return next(error); }
 });
 
 router.post("/confirm-checkout", requireRole("admin"), async (req, res, next) => {

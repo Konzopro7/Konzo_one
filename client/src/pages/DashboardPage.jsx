@@ -256,7 +256,7 @@ export default function DashboardPage() {
               Pilotage des rappels clients sur devis et factures.
             </p>
           </div>
-          {isAdmin ? (
+          {isAdmin && user?.subscription?.planTier !== "free" ? (
             <button
               type="button"
               className="btn-primary gap-2"

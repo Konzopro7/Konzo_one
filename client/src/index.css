@@ -26,6 +26,19 @@ body {
   @apply inline-flex items-center justify-center rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60;
 }
 
+@keyframes konzo-page-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.page-heading { animation: konzo-page-enter 260ms ease-out both; }
+.motion-card { transition: transform 180ms ease, box-shadow 180ms ease; }
+.motion-card:hover { transform: translateY(-2px); }
+.btn-primary:not(:disabled):hover,
+.btn-secondary:not(:disabled):hover { transform: translateY(-1px); }
+.btn-primary:not(:disabled):active,
+.btn-secondary:not(:disabled):active { transform: translateY(0); }
+
 .btn-secondary {
   @apply inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60;
 }
@@ -846,4 +859,7 @@ button {
     animation: none !important;
     scroll-behavior: auto !important;
   }
+  .motion-card:hover,
+  .btn-primary:hover,
+  .btn-secondary:hover { transform: none !important; }
 }

@@ -58,6 +58,9 @@ router.get("/", async (req, res, next) => {
 
 router.post("/", requireRole("admin"), async (req, res, next) => {
   try {
+    if (req.user.subscription.planTier === "free") {
+      return res.status(403).json({ message: "Le plan Gratuit comprend un seul utilisateur. Choisissez Pro ou Premium pour inviter une équipe." });
+    }
     const parsed = createMemberSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({

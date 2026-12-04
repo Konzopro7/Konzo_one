@@ -104,7 +104,7 @@ async function fetchPurchaseById(agencyId, purchaseId) {
 
 async function fetchSettings(agencyId) {
   const { rows } = await query(
-    `SELECT agency_id, agency_name, agency_email, agency_phone, neq, payment_terms, currency, logo_url
+    `SELECT agency_id, agency_name, agency_email, agency_phone, neq, document_primary_color, document_accent_color, document_footer_text, payment_terms, currency, logo_url
      FROM agency_settings
      WHERE agency_id = $1`,
     [agencyId]

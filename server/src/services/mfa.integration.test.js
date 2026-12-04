@@ -182,10 +182,12 @@ test("PostgreSQL/HTTP: mandatory MFA, enrollment, replay, recovery, lockout and 
     assert.equal((await post("/auth/forgot-password",{email:"owner@example.test"})).status,503);
     assert.equal((await post("/auth/forgot-password",{email:"missing@example.test"})).status,503);
     if (smtp !== undefined) process.env.SMTP_HOST=smtp;
+    const roleCheckLogin = (await post("/auth/login",{ email:"owner@example.test",password:"New-fixture-password!" })).data;
+    const roleCheckSession = (await post("/auth/mfa/verify",{ ...roleCheckLogin,code:success.data.recoveryCodes[3] })).data;
     await db.query("UPDATE users SET role='readonly' WHERE id=1");
-    assert.equal((await get("/audit/security",freshSession.token)).status,403);
+    assert.equal((await get("/audit/security",roleCheckSession.token)).status,403);
     process.env.SUPER_ADMIN_EMAILS = "other@example.test";
-    assert.equal((await get("/platform/security",freshSession.token)).status,403);
+    assert.equal((await get("/platform/security",roleCheckSession.token)).status,403);
   } finally {
     if (listener) await new Promise(resolve => listener.close(resolve));
     await db.end();

@@ -19,16 +19,15 @@ import { useAuth } from "../hooks/useAuth.jsx";
 import api from "../lib/api.js";
 import MfaLogin from "../components/MfaLogin.jsx";
 import PasswordRecovery from "../components/PasswordRecovery.jsx";
+import TurnstileWidget from "../components/TurnstileWidget.jsx";
 
 const initialLogin = { email: "", password: "" };
 const initialRegister = {
-  agencyName: PRODUCT_NAME,
+  agencyName: "",
   fullName: "",
   email: "",
   password: "",
   confirmPassword: "",
-  mfaMethod: "totp",
-  mfaPhone: "",
   planTier: "free",
 };
 
@@ -76,7 +75,10 @@ export default function LoginPage({ recoveryMode = null }) {
   const [loading, setLoading] = useState(false);
   const [challenge, setChallenge] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [smsAvailable, setSmsAvailable] = useState(false);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState(null);
+  const [turnstileConfigLoaded, setTurnstileConfigLoaded] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileCycle, setTurnstileCycle] = useState(0);
   const [loginForm, setLoginForm] = useState(initialLogin);
   const [registerForm, setRegisterForm] = useState(() => ({
     ...initialRegister,
@@ -96,8 +98,10 @@ export default function LoginPage({ recoveryMode = null }) {
   }, [searchParams]);
 
   useEffect(() => {
-    api.get("/auth/mfa/methods").then(({ data }) => setSmsAvailable(data.smsAvailable === true)).catch(() => setSmsAvailable(false));
+    api.get("/auth/turnstile").then(({ data }) => setTurnstileSiteKey(data.siteKey || null))
+      .catch(() => setTurnstileSiteKey(null)).finally(() => setTurnstileConfigLoaded(true));
   }, []);
+
 
   if (isAuthenticated && !recoveryMode) {
     return <Navigate to={redirectAfterAuth} replace />;
@@ -109,15 +113,22 @@ export default function LoginPage({ recoveryMode = null }) {
       toast.error("Les mots de passe ne correspondent pas.");
       return;
     }
+    if (turnstileSiteKey && !turnstileToken) {
+      toast.error("Attendez la vérification du formulaire avant de continuer.");
+      return;
+    }
     setLoading(true);
     try {
-      const data = mode === "login" ? await login(loginForm) : await register(registerForm);
+      const turnstile = turnstileSiteKey ? { turnstileToken } : {};
+      const data = mode === "login" ? await login({ ...loginForm, ...turnstile }) : await register({ ...registerForm, ...turnstile });
       if (data.mfaRequired) {
         setChallenge(data);
         setLoginForm(prev => ({ ...prev, password: "" }));
         setRegisterForm(prev => ({ ...prev, password: "", confirmPassword: "" }));
       }
     } catch (error) {
+      setTurnstileToken("");
+      setTurnstileCycle((value) => value + 1);
       toast.error(
         error.response?.data?.message ||
           (error.request
@@ -256,6 +267,7 @@ export default function LoginPage({ recoveryMode = null }) {
                   <label className="field-label">Nom de l'agence</label>
                   <input
                     className="field-input"
+                    placeholder="Ex. : Studio Horizon"
                     value={registerForm.agencyName}
                     onChange={(event) =>
                       setRegisterForm((prev) => ({
@@ -377,34 +389,21 @@ export default function LoginPage({ recoveryMode = null }) {
                 {registerForm.confirmPassword && registerForm.password !== registerForm.confirmPassword &&
                   <p role="alert" className="mt-1 text-xs text-red-600">Les mots de passe ne correspondent pas.</p>}
               </div>
-              <div>
-                <label className="field-label" htmlFor="mfa-method">Vérification en deux étapes</label>
-                <select id="mfa-method" className="field-input" value={registerForm.mfaMethod}
-                  onChange={(event) => setRegisterForm((prev) => ({ ...prev, mfaMethod: event.target.value }))}>
-                  <option value="totp">Application d’authentification</option>
-                  {smsAvailable && <option value="sms">Code par SMS</option>}
-                </select>
-                {!smsAvailable && <p className="mt-1 text-xs text-slate-500">L’option SMS sera disponible quand le service d’envoi sera configuré.</p>}
-              </div>
-              {registerForm.mfaMethod === "sms" && <div>
-                <label className="field-label" htmlFor="mfa-phone">Numéro de téléphone pour les codes SMS</label>
-                <input id="mfa-phone" type="tel" autoComplete="tel" className="field-input"
-                  placeholder="+15145550123" pattern="\+[1-9][0-9]{7,14}" value={registerForm.mfaPhone}
-                  onChange={(event) => setRegisterForm((prev) => ({ ...prev, mfaPhone: event.target.value.trim() }))} required />
-                <p className="mt-1 text-xs text-slate-500">Saisissez le numéro au format international. Un code y sera envoyé pour vérifier votre compte.</p>
-              </div>}
             </>}
+
+            {turnstileSiteKey && <TurnstileWidget key={`${mode}-${turnstileCycle}`} siteKey={turnstileSiteKey}
+              action={mode === "register" ? "register" : "login"} onToken={setTurnstileToken} />}
 
             <button
               type="submit"
               className="btn-primary mt-2 w-full"
-              disabled={loading}
+              disabled={loading || !turnstileConfigLoaded}
             >
               {loading
                 ? "Traitement..."
                 : mode === "login"
                   ? "Accéder à mon espace"
-                  : registerForm.planTier === "free" ? "Créer mon compte gratuit" : "Créer mon compte et continuer vers Stripe"}
+                  : "Créer mon compte"}
             </button>
             {mode === "register" && registerForm.planTier !== "free" && <p className="text-xs leading-5 text-slate-500">Stripe demandera votre moyen de paiement avant le début de l’essai de 30 jours. Le plan choisi sera prélevé automatiquement chaque mois après l’essai, sauf annulation avant la fin.</p>}
           </form>

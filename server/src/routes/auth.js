@@ -9,8 +9,9 @@ import { calcTrialDaysLeft } from "../utils/subscription.js";
 import { ownedImagePath } from "../utils/uploadPaths.js";
 import { access } from "node:fs/promises";
 import { rateLimit } from "express-rate-limit";
-import { startMfaChallenge, setupMfa, verifyMfa, sendMfaChallenge } from "../services/mfa.js";
+import { startMfaChallenge, setupMfa, verifyMfa, sendMfaChallenge, selectMfaMethod } from "../services/mfa.js";
 import { smsMfaReady, validMfaPhone } from "../services/smsVerify.js";
+import { publicTurnstileKey, verifyTurnstile } from "../services/turnstile.js";
 import { securityAudit } from "../services/securityAudit.js";
 import { requestPasswordReset, resetPassword } from "../services/passwordReset.js";
 import { sendEmail, isEmailConfigured } from "../services/mailer.js";
@@ -55,13 +56,15 @@ const registerSchema = z.object({
   confirmPassword: z.string(),
   mfaMethod: z.enum(["totp", "sms"]).default("totp"),
   mfaPhone: z.string().max(20).optional(),
+  turnstileToken: z.string().max(2048).optional(),
   planTier: z.enum(["free", "pro", "premium"]).default("free")
 }).refine(value => value.password === value.confirmPassword,
   { message: "Les mots de passe ne correspondent pas.", path: ["confirmPassword"] });
 
 const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, "Password is required.")
+  password: z.string().min(1, "Password is required."),
+  turnstileToken: z.string().max(2048).optional()
 });
 
 function slugifyAgencyName(name) {
@@ -125,6 +128,7 @@ router.post("/register", async (req, res, next) => {
     }
 
     const payload = parsed.data;
+    await verifyTurnstile(payload.turnstileToken, "register", req.ip);
     if (payload.mfaMethod === "sms" && (!smsMfaReady() || !validMfaPhone(payload.mfaPhone))) {
       return res.status(400).json({ message: "La vérification par SMS exige un numéro international valide et un service SMS disponible." });
     }
@@ -196,6 +200,7 @@ router.post("/login", async (req, res, next) => {
       });
     }
 
+    await verifyTurnstile(parsed.data.turnstileToken, "login", req.ip);
     const email = parsed.data.email.trim().toLowerCase();
     const { rows } = await query(
       `SELECT
@@ -243,12 +248,25 @@ router.post("/login", async (req, res, next) => {
     req.authActor = { id: user.id, agencyId: user.agency_id };
     return res.json(await startMfaChallenge(user));
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
     return next(error);
   }
 });
 
 const challengeSchema = z.object({ challengeToken: z.string().regex(/^[a-f0-9]{64}$/) });
+router.get("/turnstile", (_req, res) => res.json({ siteKey: publicTurnstileKey() }));
 router.get("/mfa/methods", (_req, res) => res.json({ smsAvailable: smsMfaReady() }));
+router.post("/mfa/select-method", async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const parsed = challengeSchema.extend({ method: z.enum(["totp", "sms"]), phone: z.string().max(20).optional() }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: "Choix de sécurité invalide." });
+    return res.json(await selectMfaMethod(parsed.data.challengeToken, parsed.data.method, parsed.data.phone));
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    return next(error);
+  }
+});
 router.post("/mfa/send", async (req, res, next) => {
   res.set("Cache-Control", "no-store");
   try {

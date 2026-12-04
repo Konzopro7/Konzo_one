@@ -100,6 +100,12 @@ test("PostgreSQL/HTTP: mandatory MFA, enrollment, replay, recovery, lockout and 
       return originalFetch(target,options);
     });
     try {
+      const selectedSms = await post("/auth/mfa/select-method",{...registered.data,method:"sms",phone:"+15145550123"});
+      assert.equal(selectedSms.status,200);
+      assert.equal((await post("/auth/mfa/setup",registered.data)).status,409);
+      const selectedApp = await post("/auth/mfa/select-method",{...registered.data,method:"totp"});
+      assert.equal(selectedApp.status,200);
+      assert.ok((await post("/auth/mfa/setup",registered.data)).data.qrCode);
       const smsRegistration = await post("/auth/register",{ agencyName:"SMS Agency",fullName:"SMS User",email:"sms@example.test",password,confirmPassword:password,mfaMethod:"sms",mfaPhone:"+15145550123" });
       assert.equal(smsRegistration.status,201);
       assert.equal(smsRegistration.data.mfaMethod,"sms");

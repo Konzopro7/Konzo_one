@@ -20,7 +20,7 @@ await writeFile(
 export function useAuth() { return globalThis.__workspaceTest.auth; }
 export function useTour() { return globalThis.__workspaceTest.tour || {startTour() {}}; }
 export const api = {
- post: async (path, data) => { globalThis.__workspaceTest.postCount=(globalThis.__workspaceTest.postCount||0)+1; globalThis.__workspaceTest.posted = {path,data}; if(globalThis.__workspaceTest.failPost) throw {response:{data:{message:globalThis.__workspaceTest.postError || 'Code refusé'}}}; return {data: path.endsWith('/setup') ? {secret:'FIXTURE',qrCode:'data:image/png;base64,fixture'} : path.includes('password') ? {message:'Demande traitée'} : globalThis.__workspaceTest.mfaSession}; },
+ post: async (path, data) => { globalThis.__workspaceTest.postCount=(globalThis.__workspaceTest.postCount||0)+1; globalThis.__workspaceTest.posted = {path,data}; if(globalThis.__workspaceTest.failPost) throw {response:{data:{message:globalThis.__workspaceTest.postError || 'Code refusé'}}}; return {data: path.endsWith('/setup') ? {secret:'FIXTURE',qrCode:'data:image/png;base64,fixture'} : path.endsWith('/select-method') ? {mfaMethod:data.method,phoneHint:'••••0123'} : path.includes('password') ? {message:'Demande traitée'} : globalThis.__workspaceTest.mfaSession}; },
  get: async (path, options) => { globalThis.__workspaceTest.lastGet={path,options}; if(globalThis.__workspaceTest.failLoad) throw Error('offline'); return {data: globalThis.__workspaceTest.responses?.[path] ?? (path === '/clients' ? globalThis.__workspaceTest.clients : path.startsWith('/clients/') ? globalThis.__workspaceTest.clientDetail : globalThis.__workspaceTest.settings)}; },
  patch: async (path,data) => {globalThis.__workspaceTest.patched={path,data}; if(globalThis.__workspaceTest.failPatch) throw {response:{data:{message:'Modification refusée'}}}; return {data:{ok:true}};},
  put: async (path, data) => { globalThis.__workspaceTest.saved = {path, data}; return {data}; }
@@ -325,6 +325,19 @@ test("MFA enrollment verifies the code and waits for recovery-code acknowledgeme
   assert.equal(enter().props.disabled, false);
   await act(async () => enter().props.onClick());
   assert.equal(signedIn, 1);
+});
+
+test("the phone code choice appears after account creation when SMS is available", async () => {
+  globalThis.__workspaceTest.responses = { "/auth/mfa/methods": { smsAvailable: true } };
+  const root = await render(MfaLogin, {
+    challenge: { challengeToken: "fixture-challenge", enrollmentRequired: true, mfaMethod: "totp" },
+    onBack() {}
+  });
+  act(() => root.findByProps({ id: "security-phone" }).props.onChange({ target: { value: "+15145550123" } }));
+  await act(async () => root.findAllByType("button").find((button) => button.children.includes("Choisir le SMS")).props.onClick());
+  assert.equal(root.findAllByType("img").length, 0);
+  assert.ok(root.findAllByType("button").some((button) => button.children.includes("Renvoyer un code SMS")));
+  assert.equal(globalThis.__workspaceTest.posted.path, "/auth/mfa/send");
 });
 
 test("MFA failures preserve the login stage and recovery codes can complete a normal login", async () => {
@@ -851,23 +864,23 @@ test("login submits entered credentials and password visibility toggles", async 
   });
 });
 
-test("registration confirms the password and offers SMS only when configured", async () => {
+test("registration uses an agency example, confirms the password and keeps security setup separate", async () => {
   let submitted;
-  globalThis.__workspaceTest.responses = { "/auth/mfa/methods": { smsAvailable: true } };
   globalThis.__workspaceTest.auth.register = async (payload) => { submitted = payload; return { mfaRequired: true, challengeToken: "fixture" }; };
   const ui = await render(Login);
   act(() => ui.findAllByType("button").find((button) => button.children.includes("Créer un compte")).props.onClick());
-  assert.ok(ui.findByProps({ id: "mfa-method" }).findAllByType("option").some((option) => option.props.value === "sms"));
-  act(() => ui.findByProps({ id: "mfa-method" }).props.onChange({ target: { value: "sms" } }));
-  act(() => ui.findByProps({ id: "mfa-phone" }).props.onChange({ target: { value: "+15145550123" } }));
+  const agency = ui.findAllByType("input").find((input) => input.props.placeholder === "Ex. : Studio Horizon");
+  assert.equal(agency.props.value, "");
+  assert.equal(ui.findAllByProps({ id: "mfa-method" }).length, 0);
+  assert.ok(ui.findAllByType("button").some((button) => button.children.includes("Créer mon compte")));
+  act(() => agency.props.onChange({ target: { value: "Studio Horizon" } }));
   act(() => ui.findByProps({ "aria-label": "Mot de passe" }).props.onChange({ target: { value: "Password123!" } }));
   act(() => ui.findByProps({ id: "confirm-password" }).props.onChange({ target: { value: "different" } }));
   await act(async () => ui.findByType("form").props.onSubmit({ preventDefault() {} }));
   assert.equal(submitted, undefined);
   act(() => ui.findByProps({ id: "confirm-password" }).props.onChange({ target: { value: "Password123!" } }));
   await act(async () => ui.findByType("form").props.onSubmit({ preventDefault() {} }));
-  assert.equal(submitted.mfaMethod, "sms");
-  assert.equal(submitted.mfaPhone, "+15145550123");
+  assert.equal(submitted.agencyName, "Studio Horizon");
   assert.equal(submitted.confirmPassword, submitted.password);
 });
 test("page search presents a real destination and clears after selection", async () => {

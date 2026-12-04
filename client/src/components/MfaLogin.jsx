@@ -13,8 +13,32 @@ export default function MfaLogin({ challenge, onBack }) {
   const [saved, setSaved] = useState(false);
   const [retry, setRetry] = useState(0);
   const [smsSent, setSmsSent] = useState(false);
+  const [selectedMethod, setSelectedMethod] = useState(challenge.mfaMethod || "totp");
+  const [smsAvailable, setSmsAvailable] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [phoneHint, setPhoneHint] = useState(challenge.phoneHint);
   const sentForChallenge = useRef("");
-  const smsMode = challenge.mfaMethod === "sms";
+  const smsMode = selectedMethod === "sms";
+  useEffect(() => {
+    if (!challenge.enrollmentRequired) return;
+    api.get("/auth/mfa/methods").then(({ data }) => setSmsAvailable(data.smsAvailable === true)).catch(() => setSmsAvailable(false));
+  }, [challenge.enrollmentRequired]);
+
+  async function chooseMethod(method) {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      const { data } = await api.post("/auth/mfa/select-method", { challengeToken: challenge.challengeToken, method, ...(method === "sms" ? { phone } : {}) });
+      setSelectedMethod(data.mfaMethod);
+      setPhoneHint(data.phoneHint);
+      setSmsSent(false);
+      setSetup(null);
+      setCode("");
+      if (method === "totp") setRetry((value) => value + 1);
+      else sentForChallenge.current = "";
+    } catch (e) { setError(e.response?.data?.message || "Choix indisponible. Réessayez."); }
+    finally { setBusy(false); }
+  }
   useEffect(() => {
     if (!challenge.enrollmentRequired || smsMode) return;
     let active = true;
@@ -70,8 +94,20 @@ export default function MfaLogin({ challenge, onBack }) {
   </div>;
   return <div className="space-y-4">
     <h3 className="font-heading text-xl font-semibold text-slate-900">{challenge.enrollmentRequired ? "Protégez votre compte" : "Vérifiez votre connexion"}</h3>
+    {challenge.enrollmentRequired && (smsAvailable || smsMode) && <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+      <p className="text-sm font-semibold text-slate-700">Comment souhaitez-vous recevoir votre code ?</p>
+      {smsMode ? <>
+        <p className="text-xs text-slate-500">Code par SMS</p>
+        <button type="button" className="text-sm text-brand-600 hover:underline" disabled={busy} onClick={() => chooseMethod("totp")}>Utiliser une application à la place</button>
+      </> : <>
+        <label className="field-label" htmlFor="security-phone">Recevoir un code par SMS</label>
+        <input id="security-phone" className="field-input" type="tel" autoComplete="tel" placeholder="+15145550123"
+          value={phone} onChange={(event) => setPhone(event.target.value.trim())} />
+        <button type="button" className="btn-secondary" disabled={busy || !/^\+[1-9]\d{7,14}$/.test(phone)} onClick={() => chooseMethod("sms")}>Choisir le SMS</button>
+      </>}
+    </div>}
     {smsMode ? <>
-      <p className="text-sm leading-6 text-slate-500">Nous envoyons un code à six chiffres au numéro se terminant par {challenge.phoneHint || "votre téléphone"}. Saisissez-le ci-dessous pour protéger votre compte.</p>
+      <p className="text-sm leading-6 text-slate-500">Nous envoyons un code à six chiffres au numéro se terminant par {phoneHint || "votre téléphone"}. Saisissez-le ci-dessous pour protéger votre compte.</p>
       {smsSent && <p role="status" className="text-xs text-emerald-700">Code SMS envoyé. Il expire après quelques minutes.</p>}
       <button type="button" className="text-sm text-brand-600 hover:underline" disabled={busy} onClick={sendSms}>Renvoyer un code SMS</button>
     </> : challenge.enrollmentRequired ? <>

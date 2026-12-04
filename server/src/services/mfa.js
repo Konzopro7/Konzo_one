@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { query, withTransaction } from "../db.js";
 import { securityAudit } from "./securityAudit.js";
 import { PRODUCT_NAME } from "../../../shared/brand.mjs";
-import { checkMfaSms, sendMfaSms, smsMfaReady } from "./smsVerify.js";
+import { checkMfaSms, sendMfaSms, smsMfaReady, validMfaPhone } from "./smsVerify.js";
 
 export function mfaKey() {
   const value = String(process.env.MFA_ENCRYPTION_KEY || "");
@@ -64,6 +64,19 @@ export async function setupMfa(token) {
     }
     const uri = generateURI({ issuer: PRODUCT_NAME, label: state.user.email, secret });
     return { secret, qrCode: await QRCode.toDataURL(uri, { width: 220, margin: 2 }) };
+  });
+}
+
+export async function selectMfaMethod(token, method, phone = null) {
+  return withTransaction(async db => {
+    const state = await lockedChallenge(db, token);
+    if (!state) throw Object.assign(new Error("Connexion expirée. Recommencez avec votre mot de passe."), { status: 401 });
+    if (state.user.mfa_enabled) throw Object.assign(new Error("La méthode de connexion est déjà configurée."), { status: 409 });
+    if (method === "sms" && (!smsMfaReady() || !validMfaPhone(phone)))
+      throw Object.assign(new Error("Saisissez un numéro international valide pour recevoir un code SMS."), { status: 400 });
+    await db.query("UPDATE users SET mfa_method=$1,mfa_phone=$2 WHERE id=$3", [method, method === "sms" ? phone : null, state.user.id]);
+    await db.query("UPDATE auth_challenges SET pending_secret=NULL,sms_sent_at=NULL,sms_sends=0 WHERE token_hash=$1", [hash(token)]);
+    return { mfaMethod: method, phoneHint: method === "sms" ? `••••${phone.slice(-4)}` : null };
   });
 }
 

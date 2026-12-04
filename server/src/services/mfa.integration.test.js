@@ -78,13 +78,14 @@ test("PostgreSQL/HTTP: mandatory MFA, enrollment, replay, recovery, lockout and 
     for (let i=0;i<5;i++) assert.equal((await post("/auth/mfa/verify",{ ...(await login()).data,code:"badbad" })).status,401);
     assert.equal((await post("/auth/mfa/verify",{ ...(await login()).data,code:success.data.recoveryCodes[1] })).status,429);
     await db.query("UPDATE users SET mfa_blocked_until=NOW()-INTERVAL '1 second' WHERE id=1");
-    assert.equal((await post("/auth/mfa/verify",{ ...(await login()).data,code:success.data.recoveryCodes[1] })).status,200);
+    const unlockedSession = await post("/auth/mfa/verify",{ ...(await login()).data,code:success.data.recoveryCodes[1] });
+    assert.equal(unlockedSession.status,200);
     await db.query("INSERT INTO audit_logs(agency_id,user_id,action,entity_type,status_code) VALUES (2,2,'AUTH_OK','authentication',200)");
-    const own = await get("/audit/security",success.data.token);
+    const own = await get("/audit/security",unlockedSession.data.token);
     assert.equal(own.status,200); assert.ok(own.data.items.every(row => row.agencyName !== "Agency B"));
-    const all = await get("/platform/security",success.data.token);
+    const all = await get("/platform/security",unlockedSession.data.token);
     assert.ok(all.data.items.some(row => row.agencyName === "Agency B"));
-    const failures = await get("/audit/security?result=failure&search=Owner",success.data.token);
+    const failures = await get("/audit/security?result=failure&search=Owner",unlockedSession.data.token);
     assert.ok(failures.data.items.length>0); assert.ok(failures.data.items.every(row => !row.success));
     const registered = await post("/auth/register",{ agencyName:"New Agency",fullName:"New User",email:"new@example.test",password,confirmPassword:password });
     assert.equal(registered.status,201); assert.equal(registered.data.enrollmentRequired,true); assert.equal(registered.data.token,undefined);

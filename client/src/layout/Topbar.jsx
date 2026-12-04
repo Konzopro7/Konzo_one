@@ -104,7 +104,7 @@ export default function Topbar({ onOpenSidebar }) {
           type="button"
           onClick={onOpenSidebar}
           aria-label="Ouvrir le menu"
-          className="rounded-xl border border-slate-200 bg-white p-2 text-slate-700 shadow-sm lg:hidden"
+          className="rounded-lg border border-slate-200 bg-white p-2 text-slate-700 lg:hidden"
         >
           <Menu size={18} />
         </button>
@@ -126,7 +126,7 @@ export default function Topbar({ onOpenSidebar }) {
             className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-700 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
           />
           {search.trim() && (
-            <div className="absolute left-0 right-0 top-12 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+            <div className="absolute left-0 right-0 top-12 rounded-lg border border-slate-200 bg-white p-2">
               {navigation
                 .flatMap((group) => group.items)
                 .filter(
@@ -173,20 +173,15 @@ export default function Topbar({ onOpenSidebar }) {
             <button
               type="button"
               onClick={handleBellClick}
-              className="relative rounded-xl border border-slate-200 bg-white p-2 text-slate-700 shadow-sm transition hover:border-brand-200 hover:text-brand-500"
-              aria-label="Afficher les notifications"
+              className="relative rounded-lg border border-slate-200 bg-white p-2 text-slate-700 transition hover:border-brand-200 hover:text-brand-500"
+              aria-label={pendingCount > 0 ? `Afficher les notifications, ${pendingCount} en attente` : "Afficher les notifications"}
               aria-expanded={panelOpen}
             >
               <Bell size={18} />
-              {pendingCount > 0 ? (
-                <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">
-                  {pendingCount > 99 ? "99+" : pendingCount}
-                </span>
-              ) : null}
             </button>
 
             {panelOpen ? (
-              <div className="absolute right-0 top-12 z-40 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl">
+              <div className="absolute right-0 top-12 z-40 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4">
                 <div className="mb-3 flex items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
@@ -262,7 +257,7 @@ export default function Topbar({ onOpenSidebar }) {
             ) : null}
           </div>
 
-          <Link to="/profile" data-tour="profile-link" aria-label="Personnaliser mon profil" className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-2 py-2 shadow-sm sm:max-w-[260px] sm:px-3">
+          <Link to="/profile" data-tour="profile-link" aria-label="Personnaliser mon profil" className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-2 py-2 sm:max-w-[260px] sm:px-3">
             <UserAvatar name={user?.fullName} src={user?.avatarUrl} />
             <div className="hidden min-w-0 sm:block">
               <p className="truncate text-sm font-semibold text-slate-800" title={user?.fullName}>

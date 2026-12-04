@@ -22,12 +22,8 @@ export default {
         }
       },
       boxShadow: {
-        soft: "0 10px 30px rgba(11, 60, 93, 0.08)",
-        panel: "0 18px 45px rgba(11, 60, 93, 0.11)"
-      },
-      backgroundImage: {
-        "dashboard-grid":
-          "radial-gradient(circle at 1px 1px, rgba(11, 60, 93, 0.09) 1px, transparent 0)"
+        soft: "none",
+        panel: "none"
       }
     }
   },

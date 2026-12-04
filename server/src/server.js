@@ -27,6 +27,7 @@ import auditRoutes from "./routes/audit.js";
 import analyticsRoutes from "./routes/analytics.js";
 import portalRoutes from "./routes/portal.js";
 import chatbotRoutes from "./routes/chatbot.js";
+import smsRoutes from "./routes/sms.js";
 import { requestLogger } from "./middleware/requestLogger.js";
 import { startReminderScheduler } from "./services/reminders.js";
 import { assertJwtSecretConfigured } from "./utils/jwtSecret.js";
@@ -89,6 +90,7 @@ app.use(express.json({
     if (req.path === "/api/chatbot/whatsapp/webhook") req.rawBody = buffer;
   }
 }));
+app.use("/api/sms", express.urlencoded({ extended: false, limit: "16kb" }));
 app.use(requestLogger);
 
 app.get("/api/health", async (req, res) => {
@@ -130,6 +132,7 @@ app.use("/api/uploads", uploadRoutes);
 app.use("/api/audit", auditRoutes);
 app.use("/api/portal", portalRoutes);
 app.use("/api/chatbot", chatbotRoutes);
+app.use("/api/sms", smsRoutes);
 
 app.use((req, res) => {
   return res.status(404).json({ message: "Route not found." });

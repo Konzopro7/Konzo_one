@@ -1,6 +1,6 @@
 import { PRODUCT_NAME } from "../../../shared/brand.mjs";
 import { useEffect, useState } from "react";
-import { Check, Rocket, ShieldCheck, Sparkles } from "lucide-react";
+import { Check, Rocket, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatCurrency } from "../lib/format.js";
 import api from "../lib/api.js";
@@ -47,18 +47,12 @@ function PlanCard({ plan, paymentsReady }) {
   return (
     <article
       className={[
-        "motion-card relative rounded-3xl border bg-white p-6 shadow-soft transition-all",
+        "motion-card relative rounded-2xl border bg-white p-6 transition-all",
         plan.highlight
-          ? "border-brand-400 ring-2 ring-brand-100"
+          ? "border-brand-400"
           : "border-slate-200 hover:border-brand-200"
       ].join(" ")}
     >
-      {plan.highlight && (
-        <span className="absolute right-4 top-4 rounded-full bg-brand-500 px-3 py-1 text-xs font-semibold text-white">
-          Premium
-        </span>
-      )}
-
       <h3 className="font-heading text-2xl font-semibold text-slate-900">{plan.label}</h3>
       <p className="mt-1 text-sm text-slate-500">{plan.subtitle}</p>
 
@@ -125,14 +119,9 @@ export default function PricingPage() {
       </header>
 
       <main className="mx-auto w-full max-w-6xl px-4 pb-14 pt-12 sm:px-6">
-        <section className="relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-brand-700 via-brand-600 to-brand-500 p-8 text-white shadow-soft sm:p-10">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(46,196,182,0.28),transparent_36%)]" />
-          <div className="relative">
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide">
-              <Sparkles size={13} />
-              SaaS moderne pour agences
-            </p>
-            <h1 className="mt-4 max-w-3xl font-heading text-4xl font-semibold leading-tight sm:text-5xl">
+        <section className="rounded-2xl border border-brand-700 bg-brand-700 p-8 text-white sm:p-10">
+          <div>
+            <h1 className="max-w-3xl font-heading text-4xl font-semibold leading-tight sm:text-5xl">
               Gère ton agence digitale comme un vrai SaaS premium.
             </h1>
             <p className="mt-4 max-w-2xl text-sm text-blue-50 sm:text-base">

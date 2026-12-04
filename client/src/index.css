@@ -32,8 +32,7 @@ body {
 }
 
 .page-heading { animation: konzo-page-enter 260ms ease-out both; }
-.motion-card { transition: transform 180ms ease, box-shadow 180ms ease; }
-.motion-card:hover { transform: translateY(-2px); }
+.motion-card { transition: border-color 180ms ease; }
 .btn-primary:not(:disabled):hover,
 .btn-secondary:not(:disabled):hover { transform: translateY(-1px); }
 .btn-primary:not(:disabled):active,
@@ -86,7 +85,7 @@ button {
 .card {
   border-color: var(--line);
   border-radius: 16px;
-  box-shadow: 0 2px 5px #18304403;
+  box-shadow: none;
   padding: 24px;
 }
 .btn-primary {
@@ -95,7 +94,7 @@ button {
   border: 1px solid #123e50;
   border-radius: 9px;
   padding: 10px 17px;
-  box-shadow: 0 2px 3px #123e5012;
+  box-shadow: none;
 }
 .btn-primary:hover {
   background: #0d5360;
@@ -385,7 +384,7 @@ button {
 .settings-tabs button.selected {
   background: white;
   color: #153e4e;
-  box-shadow: 0 1px 4px #1737470a;
+  box-shadow: none;
 }
 .settings-grid {
   display: grid;
@@ -456,7 +455,7 @@ button {
   padding: 22px 18px;
   border: 1px solid #e6ebef;
   border-radius: 5px;
-  box-shadow: 0 8px 15px #23384b06;
+  box-shadow: none;
 }
 .document-rule {
   height: 3px;
@@ -577,7 +576,7 @@ button {
 .email-kind .selected {
   color: #154756;
   background: white;
-  box-shadow: 0 1px 3px #00000008;
+  box-shadow: none;
 }
 .email-kind.compact {
   margin-bottom: 0;
@@ -633,7 +632,7 @@ button {
   border-radius: 22px;
   overflow: hidden;
   border: 1px solid #e1e8ed;
-  box-shadow: 0 24px 70px #203c4a0c;
+  box-shadow: none;
 }
 .auth-story {
   background: #102f3d;

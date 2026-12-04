@@ -13,7 +13,7 @@ const InventoryPage = lazy(() => import("./pages/InventoryPage.jsx"));
 const InvoicesPage = lazy(() => import("./pages/InvoicesPage.jsx"));
 const LedgerPage = lazy(() => import("./pages/LedgerPage.jsx"));
 const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
-const MessagesPage = lazy(() => import("./pages/MessagesPage.jsx"));
+const MessagesPage = lazy(() => import("./pages/SmsPage.jsx"));
 const PlatformAdminPage = lazy(() => import("./pages/PlatformAdminPage.jsx"));
 const PipelinePage = lazy(() => import("./pages/PipelinePage.jsx"));
 const PricingPage = lazy(() => import("./pages/PricingPage.jsx"));

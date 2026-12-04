@@ -315,10 +315,10 @@ export default function InventoryPage() {
                     <td className="py-3">
                       <span
                         className={[
-                          "rounded-full px-2.5 py-1 text-xs font-semibold",
+                          "text-xs font-semibold",
                           isLowStock
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-emerald-100 text-emerald-800"
+                            ? "text-amber-800"
+                            : "text-emerald-800"
                         ].join(" ")}
                       >
                         {item.stockQuantity}
@@ -398,12 +398,12 @@ export default function InventoryPage() {
                   <td className="py-3">
                     <span
                       className={[
-                        "rounded-full px-2.5 py-1 text-xs font-semibold",
+                        "text-xs font-semibold",
                         movement.movementType === "out"
-                          ? "bg-rose-100 text-rose-700"
+                          ? "text-rose-700"
                           : movement.movementType === "in"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-slate-100 text-slate-700"
+                            ? "text-emerald-700"
+                            : "text-slate-700"
                       ].join(" ")}
                     >
                       {movement.movementType}

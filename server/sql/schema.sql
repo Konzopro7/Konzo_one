@@ -291,8 +291,8 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE TABLE IF NOT EXISTS chatbot_channels (
   id SERIAL PRIMARY KEY,
-  agency_id INTEGER UNIQUE NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
-  provider VARCHAR(40) NOT NULL DEFAULT 'whatsapp_cloud' CHECK (provider IN ('whatsapp_cloud')),
+  agency_id INTEGER NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
+  provider VARCHAR(40) NOT NULL DEFAULT 'whatsapp_cloud' CHECK (provider IN ('whatsapp_cloud', 'sms_twilio')),
   display_phone_number VARCHAR(80),
   phone_number_id VARCHAR(120),
   business_account_id VARCHAR(120),
@@ -361,6 +361,8 @@ CREATE INDEX IF NOT EXISTS idx_api_request_logs_path ON api_request_logs(path);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_agency_id ON audit_logs(agency_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_chatbot_channels_agency_id ON chatbot_channels(agency_id);
+CREATE UNIQUE INDEX IF NOT EXISTS chatbot_channels_agency_provider_unique ON chatbot_channels(agency_id, provider);
+CREATE UNIQUE INDEX IF NOT EXISTS chatbot_channels_sms_number_unique ON chatbot_channels(display_phone_number) WHERE provider = 'sms_twilio' AND display_phone_number IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_chatbot_channels_phone_number_id ON chatbot_channels(phone_number_id);
 CREATE INDEX IF NOT EXISTS idx_chatbot_channels_verify_token ON chatbot_channels(verify_token);
 CREATE INDEX IF NOT EXISTS idx_chatbot_conversations_agency_id ON chatbot_conversations(agency_id);

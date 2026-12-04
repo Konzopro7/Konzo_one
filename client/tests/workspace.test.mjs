@@ -127,7 +127,7 @@ const { default: Invoices } = await import(
   pathToFileURL(await compile(path.join(root, "src/pages/InvoicesPage.jsx")))
 );
 const { default: Messages } = await import(
-  pathToFileURL(await compile(path.join(root, "src/pages/MessagesPage.jsx")))
+  pathToFileURL(await compile(path.join(root, "src/pages/SmsPage.jsx")))
 );
 const { default: Portal } = await import(
   pathToFileURL(
@@ -249,36 +249,32 @@ beforeEach(() => {
   };
 });
 
-test("WhatsApp page identifies demo messages and disables real replies without Meta setup", async () => {
+test("SMS page shows an unconfigured channel and disables real replies", async () => {
   globalThis.__workspaceTest.responses = {
-    "/chatbot/settings": {
+    "/sms/settings": {
       isActive: true,
-      hasAccessToken: false,
-      hasPhoneNumberId: true,
-      webhookSignatureReady: false
+      providerReady: false,
+      webhookUrl: "https://konzocrm.com/api/sms/webhook"
     },
-    "/chatbot/conversations": [{
+    "/sms/conversations": [{
       id: 1,
       contactName: "Client exemple",
-      contactPhone: "15550000000",
-      isSimulation: true,
+      contactPhone: "+15145550123",
       status: "open",
       unreadCount: 0
     }],
-    "/chatbot/conversations/1/messages": [{
+    "/sms/conversations/1/messages": [{
       id: 2,
       direction: "outbound",
-      body: "Réponse fictive",
-      isSimulation: true,
-      status: "simulated",
+      body: "Réponse",
+      status: "sent",
       createdAt: "2026-10-21T12:00:00Z"
     }]
   };
   const ui = await render(Messages);
-  assert.match(JSON.stringify(view.toJSON()), /Connexion Meta incomplète/);
-  assert.match(JSON.stringify(view.toJSON()), /Démonstration/);
-  assert.match(JSON.stringify(view.toJSON()), /Démo/);
-  const sendButton = ui.findAllByType("button").find(button => button.children.includes("Envoyer"));
+  assert.match(JSON.stringify(view.toJSON()), /Messages SMS/);
+  assert.match(JSON.stringify(view.toJSON()), /Identifiants Twilio à ajouter/);
+  const sendButton = ui.findAllByType("button").find(button => button.props.className?.includes("self-end"));
   assert.equal(sendButton.props.disabled, true);
 });
 

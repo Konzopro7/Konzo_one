@@ -100,7 +100,7 @@ async function ensureChannel(agencyId) {
   const existing = await query(
     `SELECT *
      FROM chatbot_channels
-     WHERE agency_id = $1`,
+     WHERE agency_id = $1 AND provider = 'whatsapp_cloud'`,
     [agencyId]
   );
 
@@ -109,8 +109,8 @@ async function ensureChannel(agencyId) {
   }
 
   const created = await query(
-    `INSERT INTO chatbot_channels (agency_id, verify_token)
-     VALUES ($1, $2)
+    `INSERT INTO chatbot_channels (agency_id, provider, verify_token)
+     VALUES ($1, 'whatsapp_cloud', $2)
      RETURNING *`,
     [agencyId, process.env.WHATSAPP_VERIFY_TOKEN || randomToken()]
   );
@@ -130,7 +130,7 @@ async function verifyWebhookToken(token) {
   const { rows } = await query(
     `SELECT id
      FROM chatbot_channels
-     WHERE verify_token = $1 AND is_active = TRUE
+     WHERE verify_token = $1 AND provider = 'whatsapp_cloud' AND is_active = TRUE
      LIMIT 1`,
     [token]
   );
@@ -146,7 +146,7 @@ async function findChannelByPhoneNumberId(phoneNumberId) {
   const { rows } = await query(
     `SELECT *
      FROM chatbot_channels
-     WHERE phone_number_id = $1 AND is_active = TRUE
+     WHERE phone_number_id = $1 AND provider = 'whatsapp_cloud' AND is_active = TRUE
      LIMIT 1`,
     [phoneNumberId]
   );
@@ -421,7 +421,7 @@ router.put("/settings", requireRole("admin"), async (req, res, next) => {
         auto_reply_message
       )
       VALUES ($1, 'whatsapp_cloud', $2, $3, $4, $5, $6, $7, $8, $9)
-      ON CONFLICT (agency_id)
+      ON CONFLICT (agency_id, provider)
       DO UPDATE SET
         display_phone_number = EXCLUDED.display_phone_number,
         phone_number_id = EXCLUDED.phone_number_id,
@@ -469,6 +469,7 @@ router.get("/conversations", async (req, res, next) => {
          ORDER BY inbound.created_at DESC, inbound.id DESC LIMIT 1) AS last_message_simulated,
         COUNT(m.id) FILTER (WHERE m.direction = 'inbound' AND m.status = 'received')::INT AS unread_count
       FROM chatbot_conversations c
+      INNER JOIN chatbot_channels ch ON ch.id = c.channel_id
       LEFT JOIN LATERAL (
         SELECT body, direction
         FROM chatbot_messages
@@ -477,7 +478,7 @@ router.get("/conversations", async (req, res, next) => {
         LIMIT 1
       ) last_msg ON TRUE
       LEFT JOIN chatbot_messages m ON m.conversation_id = c.id
-      WHERE c.agency_id = $1
+      WHERE c.agency_id = $1 AND ch.provider = 'whatsapp_cloud'
       GROUP BY c.id, last_msg.body, last_msg.direction
       ORDER BY c.last_message_at DESC, c.id DESC`,
       [req.user.agencyId]
@@ -497,9 +498,10 @@ router.get("/conversations/:id/messages", async (req, res, next) => {
     }
 
     const conversation = await query(
-      `SELECT id
-       FROM chatbot_conversations
-       WHERE id = $1 AND agency_id = $2`,
+      `SELECT c.id
+       FROM chatbot_conversations c
+       INNER JOIN chatbot_channels ch ON ch.id = c.channel_id
+       WHERE c.id = $1 AND c.agency_id = $2 AND ch.provider = 'whatsapp_cloud'`,
       [id, req.user.agencyId]
     );
 
@@ -564,7 +566,7 @@ router.post("/conversations/:id/messages", requireRole("admin", "commercial"), a
          ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS is_simulation
        FROM chatbot_conversations c
        INNER JOIN chatbot_channels ch ON ch.id = c.channel_id
-       WHERE c.id = $1 AND c.agency_id = $2`,
+       WHERE c.id = $1 AND c.agency_id = $2 AND ch.provider = 'whatsapp_cloud'`,
       [id, req.user.agencyId]
     );
 
@@ -631,6 +633,7 @@ router.patch("/conversations/:id/status", requireRole("admin", "commercial"), as
       `UPDATE chatbot_conversations
        SET status = $1
        WHERE id = $2 AND agency_id = $3
+         AND channel_id IN (SELECT id FROM chatbot_channels WHERE provider = 'whatsapp_cloud')
        RETURNING
         id,
         contact_phone,

@@ -362,7 +362,7 @@ export default function LedgerPage() {
                 >
                   <td className="py-3 text-slate-700">{formatDate(entry.entryDate)}</td>
                   <td className="py-3">
-                    <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
+                    <span className="text-xs font-medium text-slate-700">
                       {entry.entryType}
                     </span>
                   </td>

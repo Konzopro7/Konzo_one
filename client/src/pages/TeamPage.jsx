@@ -205,17 +205,17 @@ export default function TeamPage() {
                       <p className="text-xs text-slate-500">{member.email}</p>
                     </td>
                     <td className="py-3">
-                      <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
+                      <span className="text-xs font-medium text-slate-700">
                         {roleLabels[member.role] || member.role}
                       </span>
                     </td>
                     <td className="py-3">
                       <span
                         className={[
-                          "rounded-full px-2 py-1 text-xs font-semibold",
+                          "text-xs font-medium",
                           member.isActive
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-rose-50 text-rose-700"
+                            ? "text-emerald-700"
+                            : "text-rose-700"
                         ].join(" ")}
                       >
                         {member.isActive ? "Actif" : "Inactif"}

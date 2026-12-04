@@ -313,12 +313,12 @@ export default function BillingPage() {
           </div>
           <span
             className={[
-              "rounded-full px-3 py-1 text-xs font-semibold",
+              "text-sm font-semibold",
               subscriptionStatus === "active"
-                ? "bg-emerald-100 text-emerald-700"
+                ? "text-emerald-700"
                 : subscriptionStatus === "trial"
-                  ? "bg-brand-100 text-brand-700"
-                  : "bg-amber-100 text-amber-700",
+                  ? "text-brand-700"
+                  : "text-amber-700",
             ].join(" ")}
           >
             {statusLabel}
@@ -405,7 +405,7 @@ export default function BillingPage() {
           </button>
         </article>
 
-        <article className="card border border-brand-500 bg-gradient-to-b from-brand-50 to-white">
+        <article className="card border border-brand-500 bg-white">
           <div className="flex items-center justify-between">
             <h3 className="font-heading text-xl font-semibold text-slate-900">
               Plan Premium

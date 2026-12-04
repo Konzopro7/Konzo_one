@@ -240,7 +240,7 @@ export default function LoginPage({ recoveryMode = null }) {
               className={[
                 "flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition",
                 mode === "login"
-                  ? "bg-white text-brand-500 shadow-sm"
+                  ? "bg-white text-brand-500"
                   : "text-slate-500 hover:text-slate-800",
               ].join(" ")}
             >
@@ -252,7 +252,7 @@ export default function LoginPage({ recoveryMode = null }) {
               className={[
                 "flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition",
                 mode === "register"
-                  ? "bg-white text-brand-500 shadow-sm"
+                  ? "bg-white text-brand-500"
                   : "text-slate-500 hover:text-slate-800",
               ].join(" ")}
             >

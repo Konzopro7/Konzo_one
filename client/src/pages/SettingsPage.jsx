@@ -10,6 +10,7 @@ import {
   FileText,
   ArrowUpRight,
   Phone,
+  CircleAlert,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -667,7 +668,7 @@ export default function SettingsPage() {
           <p className="flex items-center gap-2 text-xs text-slate-500">
             {dirty ? (
               <>
-                <span className="h-2 w-2 rounded-full bg-amber-400" />
+                <CircleAlert size={15} className="text-amber-600" aria-hidden="true" />
                 Modifications non enregistrées
               </>
             ) : (

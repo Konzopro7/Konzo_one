@@ -17,7 +17,7 @@ const pageTitles = {
   "/quotes": "Gestion des devis",
   "/invoices": "Gestion des factures",
   "/clients": "Gestion des clients",
-  "/messages": "Messages WhatsApp",
+  "/messages": "Messages SMS",
   "/purchases": "Achats fournisseurs",
   "/inventory": "Stock ERP",
   "/expenses": "Dépenses",

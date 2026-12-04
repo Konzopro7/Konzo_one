@@ -203,7 +203,7 @@ export default function PipelinePage() {
                     <p className="font-semibold text-slate-900">{prospect.name}</p>
                     <p className="text-xs text-slate-500">{prospect.company || prospect.email || "Sans société"}</p>
                   </div>
-                  <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
+                  <span className="text-xs font-medium text-slate-700">
                     {prospect.status}
                   </span>
                 </div>
